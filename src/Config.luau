@@ -15,7 +15,7 @@ local Config = {}
 Config.Prefix = ";"
 
 Config.Levels = {
-	{ Level = Rank.Owner, Users = {"orangecash"} },
+	{ Level = Rank.Owner, Users = {} },
 	{ Level = Rank.Admin, Users = {} },
 }
 
