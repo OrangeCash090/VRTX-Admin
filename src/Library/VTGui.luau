@@ -72,23 +72,7 @@ do
 
 	local function textSize(text, fontSize, font, wrapWidth)
 		text = tostring(text)
-
-		local ok, result = pcall(function()
-			return TextService:GetTextSize(text, fontSize, font, Vector2.new(wrapWidth or 100000, 100000))
-		end)
-
-		if ok and typeof(result) == "Vector2" and result.X > 0 then return result end
-
-		local height = fontSize * 1.2
-		local widest = 0
-		local lines = 0
-
-		for line in string.gmatch(text .. "\n", "(.-)\n") do
-			lines += 1
-			widest = math.max(widest, #line)
-		end
-
-		return Vector2.new(widest * fontSize * 0.6, math.max(1, lines) * height)
+		return TextService:GetTextSize(text, fontSize, font, Vector2.new(wrapWidth or 100000, 100000))
 	end
 
 	Utility.new = new
