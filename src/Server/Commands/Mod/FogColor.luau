@@ -1,18 +1,19 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
+local CommandFactory = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Dispatch"):WaitForChild("CommandFactory"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return CommandFactory.ServiceCall({
 	Name = "fogcolor",
-	Aliases = {  },
-	Category = Category.World,
+	Aliases = {},
+	Category = CategoryTypes.World,
 	Description = "Changes the fog color.",
-	Level = Rank.Mod,
+	Level = RankTypes.Mod,
 	Params = {
 		{ Name = "color", Type = "color" },
 	},
-	Run = function(context, params)
-		context.services.World.SetFogColor(params.color)
-		return true
-	end,
-}
+	Service = "World",
+	Method = "SetFogColor",
+	Args = { "color" },
+})

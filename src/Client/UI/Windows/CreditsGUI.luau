@@ -14,6 +14,7 @@
 	the UI.
 ]]--
 
+local WindowUtils = require(script.Parent.Parent:WaitForChild("WindowUtils"))
 local CreditsGUI = {}
 
 local visible = false
@@ -37,15 +38,7 @@ end
 function CreditsGUI:Draw(ui, interface)
 	if not visible then return end
 
-	if needsCenter then
-		ui:SetNextWindowPosCenter()
-		needsCenter = false
-	end
-
-	if needsFocus then
-		ui:SetNextWindowFocus()
-		needsFocus = false
-	end
+	needsCenter, needsFocus = WindowUtils.PrepareWindow(ui, needsCenter, needsFocus)
 
 	local open, closed = ui:Begin("VRTX Admin Credits###credits", {
 		Size = Vector2.new(360, 320),

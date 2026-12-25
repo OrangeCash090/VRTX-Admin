@@ -1,18 +1,18 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local CategoryTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
 return {
 	Name = "respawn",
 	Aliases = { "re", "reset", "res" },
-	Category = Category.Character,
+	Category = CategoryTypes.Character,
 	Description = "Respawns the target players instantly at their current position.",
-	Level = Rank.Mod,
+	Level = RankTypes.Mod,
 	Params = {
 		{ Name = "targets", Type = "players" },
 	},
 	Run = function(context, params)
-		context.services.Players.RespawnMany(params.targets)
+		context.services.Respawn.RespawnMany(params.targets)
 		return true
 	end,
 }

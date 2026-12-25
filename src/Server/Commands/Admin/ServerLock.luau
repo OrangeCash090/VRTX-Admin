@@ -1,28 +1,28 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local CategoryTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
 return {
 	Name = "serverlock",
 	Aliases = { "slock", "lockserver" },
-	Category = Category.Moderation,
-	Description = "Locks or unlocks the server. Locked servers reject new non-Mod players.",
-	Level = Rank.Admin,
+	Category = CategoryTypes.Moderation,
+	Description = "Locks or unlocks the server. Locked servers reject new players unless they are whitelisted or have a rank above Admin.",
+	Level = RankTypes.Admin,
 	Params = {
 		{ Name = "locked", Type = "boolean", Optional = true },
 	},
 
 	Run = function(context, params)
-		local server = context.services.Server
+		local serverLock = context.services.ServerLock
 		local value = params.locked
 
 		if value == nil then
-			value = not server.IsLocked()
+			value = not serverLock.IsLocked()
 		end
 
-		server.SetLocked(value)
+		serverLock.SetLocked(value)
 
-		context.notifyOutput(if value then "Server locked." else "Server unlocked.")
+		context.output(if value then "Server locked." else "Server unlocked.")
 		return true
 	end,
 }

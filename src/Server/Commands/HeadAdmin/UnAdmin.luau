@@ -1,19 +1,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
-local Category = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Rank"))
-local Ranks = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Actions"):WaitForChild("Ranks"))
+local Ranks = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Services"):WaitForChild("Ranks"):WaitForChild("Ranks"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return Ranks.Command({
 	Name = "unadmin",
-	Aliases = {},
-	Category = Category.General,
 	Description = "Removes the Admin rank from the target user.",
-	Level = Rank.HeadAdmin,
-	Params = {
-		{ Name = "target", Type = "string" },
-	},
-	Run = function(context, params)
-		return Ranks.Unset(context, params.target, Rank.Admin, "Admin")
-	end,
-}
+	Level = RankTypes.HeadAdmin,
+	Action = "unset",
+	RankLevel = RankTypes.Admin,
+	RankName = "Admin",
+})

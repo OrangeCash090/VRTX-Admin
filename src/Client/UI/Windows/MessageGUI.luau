@@ -27,45 +27,18 @@ local LETTER_SPEED = 40
 local messages = {}
 local allocateSlot, releaseSlot = WindowUtils.CreateSlotPool()
 
-local function columnWidthFor(ui, entry)
-	local padding = ui.Theme.Padding
-
-	if entry.anonymous then
-		return math.max(160, MESSAGE_WIDTH - 2 * padding)
-	end
-
-	return math.max(160, MESSAGE_WIDTH - 2 * padding - WindowUtils.AvatarSize.X - ui.Theme.SpacingX)
-end
-
-local function textLength(text)
-	return utf8.len(text) or #text
-end
-
-local function senderText(entry)
-	if entry.anonymous then return "Server:" end
-	return WindowUtils.FormatAuthor(entry.author, entry.authorRank) .. ":"
-end
-
-local function measureHeight(ui, entry)
-	local padding = ui.Theme.Padding
-	local columnWidth = columnWidthFor(ui, entry)
-
-	ui:PushFont(ui.Theme.Font, MESSAGE_TEXT_SIZE)
-
-	local senderHeight = ui:CalcTextSize(senderText(entry), columnWidth).Y
-	local textHeight = ui:CalcTextSize(entry.message, columnWidth).Y
-
-	ui:PopFont()
-
-	local bodyHeight = math.max(
-		WindowUtils.AvatarSize.Y,
-		senderHeight + ui.Theme.Spacing + textHeight
+local function measureEntry(ui, entry)
+	local columnWidth = WindowUtils.ColumnWidth(ui, MESSAGE_WIDTH, entry.anonymous, 160)
+	local bodyHeight = WindowUtils.MeasureMessage(
+		ui,
+		WindowUtils.SenderText(entry),
+		entry.message,
+		MESSAGE_TEXT_SIZE,
+		columnWidth
 	)
 
 	entry.bodyHeight = bodyHeight
-
-	local extras = 1 + WindowUtils.ProgressHeight + 2 * ui.Theme.Spacing
-	return math.ceil(bodyHeight + extras + 2 * padding + ui.Theme.RowHeight)
+	return WindowUtils.BannerHeight(ui, bodyHeight)
 end
 
 local function visibleText(entry, now)
@@ -87,39 +60,19 @@ local function visibleText(entry, now)
 	return string.sub(entry.message, 1, count)
 end
 
-local function startTween(entry, targetY, duration, now)
-	WindowUtils.StartTween(entry, "y", "tween", targetY, duration, now)
-end
-
-local function advanceTween(entry, now)
-	return WindowUtils.AdvanceTween(entry, "y", "tween", now)
-end
-
 local function startExit(entry, now)
 	entry.phase = "exit"
-	WindowUtils.StartTween(entry, "y", "tween", -(entry.height + OFFSCREEN_PAD), ENTER_TIME, now)
+	WindowUtils.StartTween(entry, "y", "yTween", -(entry.height + OFFSCREEN_PAD), ENTER_TIME, now)
 end
 
 function MessageGUI:Show(payload)
-	local entry = WindowUtils.EntryFromPayload(payload, 5)
-	if not entry then return end
-
-	entry.slot = allocateSlot()
-	entry.length = textLength(entry.message)
-
-	for _, existing in ipairs(messages) do
-		existing.needsFocus = false
-	end
-
-	table.insert(messages, 1, entry)
+	WindowUtils.PushBanner(messages, payload, 5, allocateSlot, function(entry)
+		entry.length = #entry.message
+	end)
 end
 
 function MessageGUI:Hide()
-	for _, entry in ipairs(messages) do
-		releaseSlot(entry.slot)
-	end
-
-	messages = {}
+	WindowUtils.HideBanners(messages, releaseSlot)
 end
 
 function MessageGUI:Draw(ui, interface)
@@ -130,43 +83,18 @@ function MessageGUI:Draw(ui, interface)
 
 	for _, entry in ipairs(messages) do
 		if entry.height == nil then
-			entry.height = measureHeight(ui, entry)
+			entry.height = measureEntry(ui, entry)
 		end
 	end
 
-	local removedAny = false
+	WindowUtils.AdvanceBannerTweens(messages, { "y" }, "y", now, function(entry, at)
+		entry.typeStart = at + 0.5
+		entry.typeEnd = entry.typeStart + entry.length / LETTER_SPEED
+		entry.expiresAt = entry.typeEnd + entry.duration
+	end)
 
-	for _, entry in ipairs(messages) do
-		if entry.tween then
-			local completed = advanceTween(entry, now)
-
-			if completed then
-				if entry.phase == "enter" then
-					entry.phase = "visible"
-					entry.typeStart = now + 0.5
-					entry.typeEnd = entry.typeStart + entry.length / LETTER_SPEED
-					entry.expiresAt = entry.typeEnd + entry.duration
-				elseif entry.phase == "exit" then
-					entry.finished = true
-					removedAny = true
-				end
-			end
-		end
-	end
-
-	if removedAny then
-		local remaining = {}
-
-		for _, entry in ipairs(messages) do
-			if entry.finished then
-				releaseSlot(entry.slot)
-			else
-				table.insert(remaining, entry)
-			end
-		end
-
-		messages = remaining
-		if #messages == 0 then return end
+	if WindowUtils.RemoveFinishedBanners(messages, releaseSlot) and #messages == 0 then
+		return
 	end
 
 	local targets = {}
@@ -183,17 +111,9 @@ function MessageGUI:Draw(ui, interface)
 		if entry.y == nil then
 			entry.y = -(entry.height + OFFSCREEN_PAD)
 			entry.phase = "enter"
-			startTween(entry, targetY, ENTER_TIME, now)
+			WindowUtils.StartTween(entry, "y", "yTween", targetY, ENTER_TIME, now)
 		elseif entry.phase ~= "exit" then
-			if entry.tween then
-				if entry.tween.to ~= targetY then
-					startTween(entry, targetY, ENTER_TIME, now)
-				end
-			elseif math.abs(entry.y - targetY) > 0.5 then
-				startTween(entry, targetY, ENTER_TIME, now)
-			else
-				entry.y = targetY
-			end
+			WindowUtils.DriveBannerTween(entry, "y", targetY, ENTER_TIME, now)
 		end
 
 		if entry.phase == "visible" and entry.expiresAt and now >= entry.expiresAt then
@@ -202,10 +122,9 @@ function MessageGUI:Draw(ui, interface)
 	end
 
 	local x = math.max(0, math.floor((screen.X - MESSAGE_WIDTH) / 2))
-	local padding = ui.Theme.Padding
 
 	for _, entry in ipairs(messages) do
-		local columnWidth = columnWidthFor(ui, entry)
+		local columnWidth = WindowUtils.ColumnWidth(ui, MESSAGE_WIDTH, entry.anonymous, 160)
 		local shown = visibleText(entry, now)
 
 		ui:SetNextWindowPos(Vector2.new(x, math.floor(entry.y)))
@@ -230,33 +149,19 @@ function MessageGUI:Draw(ui, interface)
 		end
 
 		if open then
-			local sender = senderText(entry)
-			local bodyWidth = math.max(1, MESSAGE_WIDTH - 2 * padding)
-
-			ui:BeginChild("##messagebody", Vector2.new(bodyWidth, entry.bodyHeight), {
-				Border = false,
-				BackgroundTransparency = 1,
-				Padding = 0,
+			WindowUtils.DrawBannerBody(ui, {
+				childId = "##messagebody",
+				width = MESSAGE_WIDTH,
+				bodyHeight = entry.bodyHeight,
+				sender = WindowUtils.SenderText(entry),
+				message = shown,
+				author = entry.author,
+				authorId = entry.authorId,
+				anonymous = entry.anonymous,
+				textSize = MESSAGE_TEXT_SIZE,
+				columnWidth = columnWidth,
+				fraction = WindowUtils.ProgressFraction(entry.expiresAt, entry.duration, now),
 			})
-
-			WindowUtils.DrawMessageRow(
-				ui,
-				sender,
-				shown,
-				entry.author,
-				entry.authorId,
-				entry.anonymous,
-				MESSAGE_TEXT_SIZE,
-				columnWidth
-			)
-
-			ui:EndChild()
-
-			ui:Separator()
-
-			local available = ui:GetContentRegionAvail().X
-			local fraction = WindowUtils.ProgressFraction(entry.expiresAt, entry.duration, now)
-			WindowUtils.DrawProgressBar(ui, fraction, available, WindowUtils.ProgressHeight)
 		end
 
 		ui:End()

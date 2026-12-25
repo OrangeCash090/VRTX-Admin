@@ -1,13 +1,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local CategoryTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
 return {
 	Name = "teleport",
 	Aliases = { "tp" },
-	Category = Category.Teleportation,
+	Category = CategoryTypes.Teleportation,
 	Description = "Teleports player(s) to another player.",
-	Level = Rank.Mod,
+	Level = RankTypes.Mod,
 	Params = {
 		{ Name = "who", Type = "players", Optional = true },
 		{ Name = "destination", Type = "player", Optional = true },
@@ -30,7 +30,7 @@ return {
 			who = { context.executor }
 		end
 
-		local cframe = context.services.Players.GetCFrame(destination)
+		local cframe = context.services.Teleport.GetCFrame(destination)
 
 		if not cframe then
 			return false, destination.Name .. " has no character"
@@ -40,9 +40,7 @@ return {
 
 		for _, player in ipairs(who) do
 			if player ~= destination then
-				local offset = CFrame.new(count * 4, 0, 4)
-
-				if context.services.Players.MoveTo(player, cframe * offset) then
+				if context.services.Teleport.MoveTo(player, cframe) then
 					count += 1
 				end
 			end

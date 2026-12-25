@@ -1,7 +1,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Shared = ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared")
-local Category = require(Shared:WaitForChild("Category"))
-local Rank = require(Shared:WaitForChild("Rank"))
+local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
+local CommandFactory = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Dispatch"):WaitForChild("CommandFactory"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
+local WindowTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("WindowTypes"))
 
 local Credits = {
 	"Made by @orangecash",
@@ -17,21 +19,12 @@ local Credits = {
 	"@Waset - Avatar thumbnail method.",
 }
 
-return {
+return CommandFactory.Window({
 	Name = "credits",
 	Aliases = {},
-	Category = Category.Information,
+	Category = CategoryTypes.Information,
 	Description = "Shows the credits for VRTX Admin.",
-	Level = Rank.Player,
-	Params = {},
-
-	Run = function(context)
-		context.notify({
-			kind = "showwindow",
-			window = "CreditsGUI",
-			lines = Credits,
-		})
-
-		return true
-	end,
-}
+	Level = RankTypes.Player,
+	Window = WindowTypes.Credits,
+	Payload = { lines = Credits },
+})

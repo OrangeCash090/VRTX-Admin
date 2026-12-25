@@ -53,6 +53,8 @@ do
 			or input.UserInputType == Enum.UserInputType.Touch
 	end
 
+	local function isRightPress(input) return input.UserInputType == Enum.UserInputType.MouseButton2 end
+
 	local function clamp(value, minimum, maximum)
 		if value < minimum then
 			return minimum
@@ -80,6 +82,7 @@ do
 	Utility.parseLabel = parseLabel
 	Utility.list = list
 	Utility.isPress = isPress
+	Utility.isRightPress = isRightPress
 	Utility.clamp = clamp
 	Utility.inside = inside
 	Utility.toVector2 = toVector2
@@ -131,7 +134,7 @@ do
 		ResizeGrip = rgb(66, 150, 250),
 
 		ScrollbarGrab = rgb(79, 79, 79),
-		PlotHistogram = rgb(230, 179, 0),
+		PlotHistogram = rgb(110, 190, 255),
 	}
 
 	__mods.Theme = Theme
@@ -1283,7 +1286,9 @@ do
 		local arrowShown = self:_setIcon(node.collapseIcon, if state.collapsed then "ArrowClosed" else "ArrowOpen")
 
 		set(node.collapse, "Text", if arrowShown then "" elseif state.collapsed then ">" else "v")
+		set(node.collapse, "TextColor3", self:_textColor())
 		set(node.title, "Text", visible)
+		set(node.title, "TextColor3", self:_textColor())
 
 		local titleLeft = if hasCollapse then theme.RowHeight + 4 else theme.Padding
 		local titleRight = if hasClose then theme.RowHeight + 8 else theme.Padding
@@ -1295,6 +1300,7 @@ do
 		local closeShown = self:_setIcon(node.closeIcon, "Close")
 
 		set(node.close, "Text", if closeShown then "" else "x")
+		set(node.close, "TextColor3", self:_textColor())
 
 		local mouse = self._mouse.pos
 		local closeHovered = hasClose
@@ -1315,6 +1321,7 @@ do
 		set(node.grip, "Visible", not state.collapsed and not self:_hasFlag(flags, WINDOW.NoResize))
 
 		local gripShown = self:_setIcon(node.gripIcon, "ResizeGrip")
+		set(node.grip, "BackgroundColor3", self:_color("ResizeGrip"))
 		set(node.grip, "BackgroundTransparency", if gripShown then 1 else 0.8)
 
 		self:_pushRegion({
@@ -1553,6 +1560,378 @@ do
 	local new = Utility.new
 	local set = Utility.set
 	local parseLabel = Utility.parseLabel
+	local isPress = Utility.isPress
+	local clamp = Utility.clamp
+
+	local Mixin = {}
+
+	local function hex(color)
+		return string.format("#%02X%02X%02X",
+			math.floor(color.R * 255 + 0.5),
+			math.floor(color.G * 255 + 0.5),
+			math.floor(color.B * 255 + 0.5))
+	end
+
+	local function rgbToHsv(color)
+		local r, g, b = color.R, color.G, color.B
+
+		local maximum = math.max(r, g, b)
+		local minimum = math.min(r, g, b)
+		local delta = maximum - minimum
+		local h = 0
+
+		if delta > 0 then
+			if maximum == r then
+				h = ((g - b) / delta) % 6
+			elseif maximum == g then
+				h = (b - r) / delta + 2
+			else
+				h = (r - g) / delta + 4
+			end
+
+			h /= 6
+		end
+
+		local s = if maximum == 0 then 0 else delta / maximum
+		return h, s, maximum
+	end
+
+	local function hsvToRgb(h, s, v)
+		h %= 1
+
+		local i = math.floor(h * 6)
+		local f = h * 6 - i
+		local p = v * (1 - s)
+		local q = v * (1 - f * s)
+		local t = v * (1 - (1 - f) * s)
+
+		i %= 6
+
+		if i == 0 then
+			return v, t, p
+		elseif i == 1 then
+			return q, v, p
+		elseif i == 2 then
+			return p, v, t
+		elseif i == 3 then
+			return p, q, v
+		elseif i == 4 then
+			return t, p, v
+		end
+
+		return v, p, q
+	end
+
+
+	function Mixin:ColorButton(label, color, size)
+		size = size or Vector2.new(self:_style("RowHeight"), self:_style("RowHeight"))
+
+		local visible, key = parseLabel(label)
+		local id = self:_id("colorbutton", key)
+
+		local node = self:_place(id, function()
+			local node = {}
+
+			node.root = new("TextButton", {
+				Text = "",
+				AutoButtonColor = false,
+				BorderSizePixel = 0,
+				BackgroundColor3 = color,
+				Size = UDim2.fromOffset(size.X, size.Y),
+			})
+
+			new("UIStroke", { Color = self:_color("Border") }, node.root)
+
+			node.root.Activated:Connect(function()
+				node.clicked = true
+			end)
+
+			return node
+		end)
+
+		set(node.root, "Size", UDim2.fromOffset(size.X, size.Y))
+		set(node.root, "BackgroundColor3", color)
+
+		if node.hovered and visible ~= "" then
+			self:SetTooltip(visible .. "  " .. hex(color))
+		end
+
+		return self:_takeClicked(node)
+	end
+
+
+	function Mixin:ColorEdit3(label, color)
+		local visible, key = parseLabel(label)
+		local id = self:_id("coloredit", key)
+
+		local node = self:_place(id, function()
+			local node = {}
+			node.root, node.label = self:_field()
+
+			node.control = self:_row(2)
+			node.control.LayoutOrder = 1
+			node.control.Parent = node.root
+
+			node.swatch = self:_button({
+				Text = "",
+				AutomaticSize = Enum.AutomaticSize.None,
+				Size = UDim2.fromOffset(self:_style("RowHeight"), self:_style("RowHeight")),
+				LayoutOrder = 1,
+			}, node.control)
+
+			new("UIStroke", { Color = self:_color("Border") }, node.swatch)
+
+			node.swatch.Activated:Connect(function()
+				node.pickerClicked = true
+			end)
+
+			node.value = self:_label("TextLabel", {
+				AutomaticSize = Enum.AutomaticSize.None,
+				Size = UDim2.fromOffset(64, self:_style("RowHeight")),
+				LayoutOrder = 2,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			}, node.control)
+
+			return node
+		end)
+
+		local changed = false
+		local pickerLabel = "##colorpicker:" .. id
+
+		if node.pickerClicked then
+			node.pickerClicked = false
+
+			if self:IsPopupOpen(pickerLabel) then
+				self:_closePopup(self:_popupId(pickerLabel))
+			else
+				self:OpenPopup(pickerLabel)
+			end
+		end
+
+		if self:BeginPopup(pickerLabel) then
+			local pickedColor, pickerChanged = self:_colorPicker(
+				"##picker",
+				color,
+				{ Size = Vector2.new(210, 140) }
+			)
+
+			if pickerChanged then
+				color = pickedColor
+				changed = true
+			end
+
+			self:EndPopup()
+		end
+
+		set(node.swatch, "BackgroundColor3", color)
+		set(node.value, "Text", hex(color))
+		set(node.value, "TextColor3", self:_textColor())
+		self:_setLabel(node.label, visible)
+
+		return color, changed
+	end
+
+
+	local HUE_GRADIENT = {
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+			ColorSequenceKeypoint.new(1 / 6, Color3.fromRGB(255, 255, 0)),
+			ColorSequenceKeypoint.new(2 / 6, Color3.fromRGB(0, 255, 0)),
+			ColorSequenceKeypoint.new(3 / 6, Color3.fromRGB(0, 255, 255)),
+			ColorSequenceKeypoint.new(4 / 6, Color3.fromRGB(0, 0, 255)),
+			ColorSequenceKeypoint.new(5 / 6, Color3.fromRGB(255, 0, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
+		}),
+	}
+
+	local TRANSPARENT_TO_OPAQUE = NumberSequence.new(0, 1)
+	local OPAQUE_TO_TRANSPARENT = NumberSequence.new(1, 0)
+
+	local function pickerLayer(parent, color, gradient)
+		local frame = new("Frame", {
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			Size = UDim2.fromScale(1, 1),
+		}, parent)
+
+		if gradient then new("UIGradient", gradient, frame) end
+
+		return frame
+	end
+
+	local function pickerHit(parent)
+		return new("TextButton", {
+			Text = "",
+			AutoButtonColor = false,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 5,
+		}, parent)
+	end
+
+	local function pickerMarker(parent)
+		local marker = new("Frame", {
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+			Size = UDim2.new(1, 0, 0, 3),
+			ZIndex = 4,
+		}, parent)
+
+		new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 1 }, marker)
+		return marker
+	end
+
+	local function pickerBar(self, parent, x, width, height, color)
+		local bar = new("Frame", {
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(x, 0),
+			Size = UDim2.fromOffset(width, height),
+		}, parent)
+
+		new("UIStroke", { Color = self:_color("Border") }, bar)
+		return bar
+	end
+
+	function Mixin:_hookPickerDrag(node, hit, dragId, onMove)
+		hit.InputBegan:Connect(function(input)
+			if not isPress(input) then return end
+			if not self:_pressIsOurs(node.pressCtx, Utility.toVector2(input.Position)) then return end
+
+			self:_beginDrag(dragId, input, function(position)
+				onMove(position)
+			end)
+		end)
+	end
+
+	function Mixin:_colorPicker(label, color, options)
+		options = options or {}
+		local visible, key = parseLabel(label)
+		local id = self:_id("colorpicker", key)
+		local size = options.Size or Vector2.new(210, 140)
+		local barWidth = options.BarWidth or 14
+		local gap = 4
+
+		local svWidth = math.max(40, math.floor(size.X - (barWidth + gap)))
+		local height = math.floor(size.Y)
+		local hueX = svWidth + gap
+
+		local previewSize = height
+		local previewX = hueX + barWidth + gap
+		local controlWidth = previewX + previewSize
+
+		local node = self:_place(id, function()
+			local node = {}
+			node.root, node.label = self:_field()
+
+			node.control = new("Frame", {
+				BackgroundTransparency = 1,
+				Size = UDim2.fromOffset(controlWidth, height),
+				LayoutOrder = 1,
+			}, node.root)
+
+			node.sv = new("Frame", {
+				BackgroundColor3 = Color3.new(1, 1, 1),
+				BorderSizePixel = 0,
+				Size = UDim2.fromOffset(svWidth, height),
+			}, node.control)
+
+			new("UIStroke", { Color = self:_color("Border") }, node.sv)
+			node.svBase = pickerLayer(node.sv, Color3.new(1, 0, 0))
+			node.svWhite = pickerLayer(node.sv, Color3.new(1, 1, 1), { Transparency = TRANSPARENT_TO_OPAQUE })
+			node.svBlack = pickerLayer(node.sv, Color3.new(0, 0, 0), { Rotation = 90, Transparency = OPAQUE_TO_TRANSPARENT })
+			node.svMarker = new("Frame", {
+				BackgroundColor3 = Color3.new(1, 1, 1),
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Size = UDim2.fromOffset(9, 9),
+				ZIndex = 4,
+			}, node.sv)
+
+			new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, node.svMarker)
+			new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 1 }, node.svMarker)
+			node.svHit = pickerHit(node.sv)
+
+			self:_hookPickerDrag(node, node.svHit, self:_cacheKey(id, "sv"), function(position)
+				local width = math.max(1, node.sv.AbsoluteSize.X)
+				local barHeight = math.max(1, node.sv.AbsoluteSize.Y)
+				node.pendingS = clamp((position.X - node.sv.AbsolutePosition.X) / width, 0, 1)
+				node.pendingV = 1 - clamp((position.Y - node.sv.AbsolutePosition.Y) / barHeight, 0, 1)
+			end)
+
+			node.hue = pickerBar(self, node.control, hueX, barWidth, height, Color3.new(1, 1, 1))
+
+			new("UIGradient", HUE_GRADIENT, node.hue)
+			node.hueMarker = pickerMarker(node.hue)
+			node.hueHit = pickerHit(node.hue)
+
+			self:_hookPickerDrag(node, node.hueHit, self:_cacheKey(id, "h"), function(position)
+				local barHeight = math.max(1, node.hue.AbsoluteSize.Y)
+				node.pendingH = clamp((position.Y - node.hue.AbsolutePosition.Y) / barHeight, 0, 1)
+			end)
+
+			node.previewBase = new("Frame", {
+				BackgroundColor3 = Color3.fromRGB(190, 190, 190),
+				BorderSizePixel = 0,
+				Position = UDim2.fromOffset(previewX, 0),
+				Size = UDim2.fromOffset(previewSize, previewSize),
+			}, node.control)
+
+			node.preview = new("Frame", {
+				BackgroundColor3 = color,
+				BorderSizePixel = 0,
+				Size = UDim2.fromScale(1, 1),
+			}, node.previewBase)
+
+			new("UIStroke", { Color = self:_color("Border") }, node.preview)
+
+			return node
+		end)
+
+		if node.lastColor ~= color or node.h == nil then
+			node.h, node.s, node.v = rgbToHsv(color)
+			node.lastColor = color
+		end
+
+		local h, sat, v = node.h, node.s, node.v
+		local changed = node.pendingH ~= nil or node.pendingS ~= nil or node.pendingV ~= nil
+
+		h = node.pendingH or h
+		sat = node.pendingS or sat
+		v = node.pendingV or v
+		node.pendingH, node.pendingS, node.pendingV = nil
+
+		if changed then
+			color = Color3.new(hsvToRgb(h, sat, v))
+			node.lastColor = color
+		end
+
+		node.h, node.s, node.v = h, sat, v
+
+		set(node.svBase, "BackgroundColor3", Color3.new(hsvToRgb(h, 1, 1)))
+		set(node.svMarker, "Position", UDim2.fromScale(sat, 1 - v))
+		set(node.hueMarker, "Position", UDim2.fromOffset(0, math.floor((height - 3) * h)))
+		set(node.preview, "BackgroundColor3", color)
+
+		self:_setLabel(node.label, visible)
+
+		return color, changed
+	end
+
+	function Mixin:ColorPicker3(label, color, options)
+		return self:_colorPicker(label, color, options)
+	end
+
+	__mods.ColorPicker = Mixin
+end
+
+do
+	local Utility = __mods.Utility
+	local new = Utility.new
+	local set = Utility.set
+	local parseLabel = Utility.parseLabel
 
 	local Mixin = {}
 
@@ -1590,10 +1969,15 @@ do
 				node.pending = box.Text
 				node.entered = enter
 				node.focused = false
+
+				if self._focusedTextBox == box then
+					self._focusedTextBox = nil
+				end
 			end)
 
 			box.Focused:Connect(function()
 				node.focused = true
+				self._focusedTextBox = box
 			end)
 
 			box:GetPropertyChangedSignal("Text"):Connect(function()
@@ -1635,6 +2019,22 @@ do
 
 	function Mixin:InputText(label, text, hint)
 		return self:_inputText(label, text, hint)
+	end
+
+	function Mixin:IsTextInputFocused()
+		local box = self._focusedTextBox
+		if not box then return false end
+
+		local ok, focused = pcall(function()
+			return box.Parent ~= nil and box:IsFocused()
+		end)
+
+		if not ok or not focused then
+			self._focusedTextBox = nil
+			return false
+		end
+
+		return true
 	end
 
 	__mods.Inputs = Mixin
@@ -1931,6 +2331,8 @@ do
 
 		if height ~= nil and height <= 0 then height = 200 end
 
+		local padding = options.Padding or theme.Padding
+
 		local node = self:_place(childId, function()
 			local node = {}
 			node.root = self:_scroller({
@@ -1941,7 +2343,6 @@ do
 
 			if options.Border ~= false then node.stroke = new("UIStroke", { Color = self:_color("Border") }, node.root) end
 
-			local padding = options.Padding or theme.Padding
 			local pad = UDim.new(0, padding)
 
 			new("UIPadding", {
@@ -2112,7 +2513,14 @@ do
 
 		if not anchor then return self._mouse.pos + Vector2.new(16, 16) end
 
-		local position = Vector2.new(anchor.min.X, anchor.max.Y + self:_style("Spacing"))
+		local position
+
+		if anchor.min.X == anchor.max.X and anchor.min.Y == anchor.max.Y then
+			position = anchor.min
+		else
+			position = Vector2.new(anchor.min.X, anchor.max.Y + self:_style("Spacing"))
+		end
+
 		local width = options and options.MinWidth or (state.lastSize and state.lastSize.X or 0)
 		local height = state.lastSize and state.lastSize.Y or 0
 
@@ -2134,7 +2542,9 @@ do
 
 		local item = self._lastItem
 
-		if item and item.node and item.node.root then
+		if options.Anchor then
+			state.anchor = options.Anchor
+		elseif item and item.node and item.node.root then
 			local minimum = item.node.root.AbsolutePosition
 			state.anchor = { min = minimum, max = minimum + item.node.root.AbsoluteSize }
 		else
@@ -2204,6 +2614,7 @@ do
 			window = self:_windowState(),
 			node = node,
 			padding = self:_style("PopupPadding"),
+			autoWidth = state.minWidth == nil,
 			popup = state,
 			fallbackWidth = state.minWidth or 240,
 		})
@@ -2227,9 +2638,44 @@ do
 		if state and state.node then state.lastSize = state.node.root.AbsoluteSize end
 	end
 
+	function Mixin:CloseCurrentPopup()
+		for i = #self._contexts, 1, -1 do
+			local ctx = self._contexts[i]
+
+			if ctx.kind == "popup" then
+				if ctx.popup then ctx.popup.open = false end
+				return
+			end
+		end
+	end
+
 	function Mixin:IsPopupOpen(label)
 		local state = self._popupStates[self:_popupId(tostring(label))]
 		return state ~= nil and state.open == true
+	end
+
+	function Mixin:BeginPopupContextItem(label)
+		label = label or "##context"
+
+		if self:IsPopupOpen(label) then return self:BeginPopup(label) end
+
+		local item = self._lastItem
+
+		if self._mouse.rightClicked and item and item.node and item.node.root then
+			local clickPos = self._mouse.rightClickPos
+			local minimum, size = item.node.root.AbsolutePosition, item.node.root.AbsoluteSize
+			local hoverWidth = item.node.hoverWidth
+
+			if hoverWidth and hoverWidth > size.X then size = Vector2.new(hoverWidth, size.Y) end
+
+			if inside(minimum, size, clickPos) then
+				self:_closeAllPopups()
+				self:OpenPopup(label, { Anchor = { min = clickPos, max = clickPos } })
+				return self:BeginPopup(label)
+			end
+		end
+
+		return false
 	end
 
 
@@ -2295,14 +2741,13 @@ local UserInputService = game:GetService("UserInputService")
 local function load(name)
 	local module = __mods[name]
 	assert(module, "VTGui: could not find the " .. name .. " module")
-	
 	return module
 end
 
 local Utility = load("Utility")
 
 local new, set = Utility.new, Utility.set
-local isPress, toVector2 = Utility.isPress, Utility.toVector2
+local isPress, isRightPress, toVector2 = Utility.isPress, Utility.isRightPress, Utility.toVector2
 
 local function traceback(message)
 	local debugLib = debug
@@ -2325,6 +2770,7 @@ local MIXINS = {
 	"Blocks",
 	"Window",
 	"Display",
+	"ColorPicker",
 	"Inputs",
 	"Toggles",
 	"Containers",
@@ -2368,6 +2814,9 @@ function VTGui.new(options)
 		_mouse = {
 			pos = Vector2.zero,
 			down = false,
+			rightDown = false,
+			rightClicked = false,
+			rightClickPos = Vector2.zero,
 		},
 
 		_activeId = nil,
@@ -2438,6 +2887,15 @@ function VTGui:_connectInput()
 					state.order = self._topOrder
 				end
 			end
+		elseif isRightPress(input) then
+			mouse.pos = position
+			mouse.rightClickPos = position
+			mouse.rightDown = true
+			mouse.rightClicked = true
+
+			if self:_hasOpenPopups() and not self:_popupAcceptsPoint(position) then
+				self:_closeAllPopups()
+			end
 		end
 	end))
 
@@ -2446,6 +2904,8 @@ function VTGui:_connectInput()
 
 		if isPress(input) then
 			mouse.down = false
+		elseif isRightPress(input) then
+			mouse.rightDown = false
 		end
 
 		local drag = self._drag
@@ -2506,7 +2966,7 @@ function VTGui.Step(self, draw)
 	self._wrapWidths = {}
 	self._mouse.pos = UserInputService:GetMouseLocation()
 
-	if not self._mouse.down then self._activeId = nil end
+	if not self._mouse.down and not self._mouse.rightDown then self._activeId = nil end
 
 	for _, state in self._popupStates do
 		state.submitted = false
@@ -2534,6 +2994,7 @@ function VTGui.Step(self, draw)
 end
 
 function VTGui:_resetFrameInput()
+	self._mouse.rightClicked = false
 	self._nextItemWidth = nil
 	self._nextWindow = nil
 end

@@ -1,22 +1,12 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
+local Effects = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Services"):WaitForChild("Player"):WaitForChild("Effects"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return Effects.Command({
 	Name = "sparkles",
-	Aliases = {  },
-	Category = Category.Fun,
 	Description = "Puts sparkles on the target players.",
-	Level = Rank.VIP,
-	Params = {
-		{ Name = "targets", Type = "players" },
-		{ Name = "color", Type = "color", Optional = true },
-	},
-	Run = function(context, params)
-		for _, player in ipairs(params.targets) do
-			context.services.Effects.Sparkles(player, params.color)
-		end
-
-		return true
-	end,
-}
+	Level = RankTypes.VIP,
+	Method = "Sparkles",
+	Color = true,
+})

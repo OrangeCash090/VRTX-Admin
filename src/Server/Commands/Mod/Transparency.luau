@@ -1,22 +1,19 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
+local CommandFactory = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Dispatch"):WaitForChild("CommandFactory"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return CommandFactory.TargetAction({
 	Name = "transparency",
 	Aliases = { "transp" },
-	Category = Category.Appearance,
+	Category = CategoryTypes.Appearance,
 	Description = "Sets the transparency of the target players' characters.",
-	Level = Rank.Mod,
+	Level = RankTypes.Mod,
 	Params = {
 		{ Name = "targets", Type = "players" },
 		{ Name = "value", Type = "number" },
 	},
-	Run = function(context, params)
-		for _, player in ipairs(params.targets) do
-			context.services.Players.SetTransparency(player, params.value)
-		end
-
-		return true
-	end,
-}
+	Method = "SetTransparency",
+	ArgName = "value",
+})

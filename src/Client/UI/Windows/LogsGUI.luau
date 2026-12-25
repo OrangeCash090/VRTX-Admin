@@ -14,7 +14,16 @@
 	the UI.
 ]]--
 
-local Network = require(script.Parent.Parent.Parent:WaitForChild("Core"):WaitForChild("Network"))
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared")
+local CommandTypes = require(Shared:WaitForChild("Types"):WaitForChild("CommandTypes"))
+local LogTypes = require(Shared:WaitForChild("Types"):WaitForChild("LogTypes"))
+local Protocol = require(Shared:WaitForChild("Core"):WaitForChild("Protocol"))
+
+local Client = script.Parent.Parent.Parent
+local Core = Client:WaitForChild("Core")
+local Commands = require(Core:WaitForChild("Commands"))
+local ListLoader = require(script.Parent.Parent:WaitForChild("ListLoader"))
 local WindowUtils = require(script.Parent.Parent:WaitForChild("WindowUtils"))
 
 local LogsGUI = {}
@@ -27,7 +36,7 @@ local sessionOrder = {}
 
 local function normalizeType(value, default)
 	if type(value) ~= "string" or value == "" then
-		return default or "command"
+		return default or LogTypes.Command
 	end
 
 	return value:lower()
@@ -50,47 +59,30 @@ local function windowTitle(session)
 end
 
 local function loadLogs(session)
-	session.requestSerial += 1
+	local payload = { kind = session.logType }
+	if session.targetId ~= nil then payload.target = session.targetId end
 
-	local serial = session.requestSerial
-	local kind = session.logType
-	local target = session.targetId
-
-	session.loading = true
-	session.errorMessage = nil
-
-	task.spawn(function()
-		local result, err = Network.GetLogs(kind, target)
-		if serial ~= session.requestSerial then return end
-
-		session.loading = false
-		session.loaded = true
-
-		if type(result) == "table" then
-			session.logs = result
-		else
-			session.logs = {}
-			session.errorMessage = tostring(err or "failed to load logs")
-		end
-	end)
+	session.loader:Load(payload)
 end
 
-local function banMatches(entry, lower)
-	local fields = {
-		tostring(entry.scope or ""),
-		tostring(entry.name or ""),
-		tostring(entry.userId or ""),
-		tostring(entry.actor or ""),
-		tostring(entry.reason or ""),
-	}
-
+local function matchesAnyField(fields, lower)
 	for _, field in ipairs(fields) do
-		if string.find(field:lower(), lower, 1, true) then
+		if string.find(tostring(field):lower(), lower, 1, true) then
 			return true
 		end
 	end
 
 	return false
+end
+
+local function banMatches(entry, lower)
+	return matchesAnyField({
+		entry.scope or "",
+		entry.name or "",
+		entry.userId or "",
+		entry.actor or "",
+		entry.reason or "",
+	}, lower)
 end
 
 local function formatWarningTime(time)
@@ -107,29 +99,23 @@ local function warningLabel(entry)
 end
 
 local function warningMatches(entry, lower)
-	local fields = {
+	return matchesAnyField({
 		warningLabel(entry),
-		tostring(entry.actor or ""),
-		tostring(entry.reason or ""),
-	}
-
-	for _, field in ipairs(fields) do
-		if string.find(field:lower(), lower, 1, true) then
-			return true
-		end
-	end
-
-	return false
+		entry.actor or "",
+		entry.reason or "",
+	}, lower)
 end
 
 local function filterLogs(session, needle)
-	if needle == "" then return session.logs end
+	local logs = session.loader.data or {}
+
+	if needle == "" then return logs end
 
 	local lower = needle:lower()
 	local out = {}
 
-	if session.logType == "bans" then
-		for _, entry in ipairs(session.logs) do
+	if session.logType == LogTypes.Bans then
+		for _, entry in ipairs(logs) do
 			if type(entry) == "table" and banMatches(entry, lower) then
 				table.insert(out, entry)
 			end
@@ -138,8 +124,8 @@ local function filterLogs(session, needle)
 		return out
 	end
 
-	if session.logType == "warns" then
-		for _, entry in ipairs(session.logs) do
+	if session.logType == LogTypes.Warns then
+		for _, entry in ipairs(logs) do
 			if type(entry) == "table" and warningMatches(entry, lower) then
 				table.insert(out, entry)
 			end
@@ -148,7 +134,7 @@ local function filterLogs(session, needle)
 		return out
 	end
 
-	for _, line in ipairs(session.logs) do
+	for _, line in ipairs(logs) do
 		if string.find(line:lower(), lower, 1, true) then
 			table.insert(out, line)
 		end
@@ -157,56 +143,63 @@ local function filterLogs(session, needle)
 	return out
 end
 
-local function drawBanEntry(ui, entry)
+local function executeCommand(name, args, session, targetId)
+	task.spawn(function()
+		Commands.Execute(name, args, nil, targetId)
+
+		if session then
+			session.loader.refreshRequested = true
+		end
+	end)
+end
+
+local function drawBanEntry(ui, session, entry)
 	entry = if type(entry) == "table" then entry else {}
 
 	local scope = if entry.scope == "Global" then "Global" else "Server"
 	local name = tostring(entry.name or "?")
 	local userId = tonumber(entry.userId)
 	local label = string.format("[%s] %s", scope, name)
-	local labelWidth = math.ceil(ui:CalcTextSize(label).X + 2 * ui.Theme.FramePadding)
-	local lineWidth = ui:GetContentRegionAvail().X
 
-	local actor = tostring(entry.actor or "console")
-	
-	if string.sub(actor, 1, 1) ~= "@" then
-		actor = "@" .. actor
-	end
-
+	local actor = WindowUtils.FormatAuthor(entry.actor or "console")
 	local reason = tostring(entry.reason or "No reason provided")
 	local tooltip = string.format("Issued by %s | Reason: %s", actor, reason)
 
 	ui:PushID(string.format("%s:%s:%s", scope, tostring(entry.userId or "?"), tostring(entry.time or 0)))
-	ui:Selectable(label, false, { Width = labelWidth, HoverWidth = lineWidth })
-	ui:SetItemTooltip(tooltip)
 
-	if userId then
-		ui:SameLine()
-		ui:AlignTextToFramePadding()
-		ui:TextDisabled(string.format("(%d)", userId))
-	end
+	WindowUtils.DrawSelectableEntry(ui, label, {
+		tooltip = tooltip,
+		actionLabel = if userId then "Remove Ban" else nil,
+		onAction = function()
+			executeCommand(CommandTypes.Unban, { name }, session, userId)
+		end,
+		idText = if userId then string.format("(%d)", userId) else nil,
+	})
 
 	ui:PopID()
 end
 
-local function drawWarningEntry(ui, entry)
+local function drawWarningEntry(ui, session, entry)
 	entry = if type(entry) == "table" then entry else {}
 
 	local label = warningLabel(entry)
-	local labelWidth = math.ceil(ui:CalcTextSize(label).X + 2 * ui.Theme.FramePadding)
-	local lineWidth = ui:GetContentRegionAvail().X
-
-	local actor = tostring(entry.actor or "console")
-	if string.sub(actor, 1, 1) ~= "@" then
-		actor = "@" .. actor
-	end
-
+	local actor = WindowUtils.FormatAuthor(entry.actor or "console")
 	local reason = tostring(entry.reason or "")
+
 	local tooltip = string.format("Issued by %s | %s", actor, reason)
+	local userId = tonumber(entry.userId)
+	local targetName = tostring(entry.targetName or "?")
 
 	ui:PushID(string.format("warn:%s:%s", tostring(entry.number or 0), tostring(entry.time or 0)))
-	ui:Selectable(label, false, { Width = labelWidth, HoverWidth = lineWidth })
-	ui:SetItemTooltip(tooltip)
+
+	WindowUtils.DrawSelectableEntry(ui, label, {
+		tooltip = tooltip,
+		actionLabel = if userId then "Remove Warn" else nil,
+		onAction = function()
+			executeCommand(CommandTypes.Unwarn, { targetName, reason }, session, userId)
+		end,
+	})
+	
 	ui:PopID()
 end
 
@@ -240,20 +233,16 @@ local function groupByPlayer(lines)
 end
 
 local function drawSession(ui, session)
-	if session.refreshRequested then
-		session.refreshRequested = false
+	if session.loader.refreshRequested then
+		session.loader.refreshRequested = false
 		loadLogs(session)
 	end
 
-	if session.needsCenter then
-		ui:SetNextWindowPosCenter()
-		session.needsCenter = false
-	end
-
-	if session.needsFocus then
-		ui:SetNextWindowFocus()
-		session.needsFocus = false
-	end
+	session.needsCenter, session.needsFocus = WindowUtils.PrepareWindow(
+		ui,
+		session.needsCenter,
+		session.needsFocus
+	)
 
 	local open, closed = ui:Begin(windowTitle(session) .. "###logs_" .. session.key, {
 		Size = WINDOW_SIZE,
@@ -261,7 +250,7 @@ local function drawSession(ui, session)
 	})
 
 	WindowUtils.AttachTitleRefresh(ui, function()
-		session.refreshRequested = true
+		session.loader.refreshRequested = true
 	end)
 
 	if closed then
@@ -286,29 +275,30 @@ local function drawSession(ui, session)
 		WindowUtils.BeginListChild(ui, "##loglist", WINDOW_SIZE.Y)
 
 		local shown = filterLogs(session, session.query)
+		local logs = session.loader.data or {}
 
-		local isBans = session.logType == "bans"
-		local isWarns = session.logType == "warns"
-		
+		local isBans = session.logType == LogTypes.Bans
+		local isWarns = session.logType == LogTypes.Warns
+
 		local noun = if isBans then "bans" elseif isWarns then "warnings" else "logs"
 		local emptyText = if isBans then "No active bans." elseif isWarns then "No warnings." else "No logs."
 		local noMatchText = if isBans then "No matching bans." elseif isWarns then "No matching warnings." else "No matching logs."
 
-		if session.loading and not session.loaded then
+		if session.loader.loading and not session.loader.loaded then
 			ui:TextDisabled("Loading " .. noun .. "...")
-		elseif session.errorMessage then
-			ui:TextDisabled("Could not load " .. noun .. ": " .. session.errorMessage)
-		elseif #session.logs == 0 then
+		elseif session.loader.errorMessage then
+			ui:TextDisabled("Could not load " .. noun .. ": " .. session.loader.errorMessage)
+		elseif #logs == 0 then
 			ui:TextDisabled(emptyText)
 		elseif #shown == 0 then
 			ui:TextDisabled(noMatchText)
 		elseif isBans then
 			for _, entry in ipairs(shown) do
-				drawBanEntry(ui, entry)
+				drawBanEntry(ui, session, entry)
 			end
 		elseif isWarns then
 			for _, entry in ipairs(shown) do
-				drawWarningEntry(ui, entry)
+				drawWarningEntry(ui, session, entry)
 			end
 		elseif session.sortable and session.sortIndex == 2 then
 			local groups, order = groupByPlayer(shown)
@@ -354,12 +344,7 @@ local function getSession(key, kind)
 		needsCenter = true,
 		needsFocus = false,
 		query = "",
-		logs = {},
-		loaded = false,
-		loading = false,
-		errorMessage = nil,
-		refreshRequested = false,
-		requestSerial = 0,
+		loader = ListLoader.New(Protocol.Requests.LogsGet, "failed to load logs"),
 	}
 
 	sessions[key] = session
@@ -371,7 +356,7 @@ end
 function LogsGUI:Show(payload)
 	payload = if type(payload) == "table" then payload else {}
 
-	local kind = normalizeType(payload.logType, "command")
+	local kind = normalizeType(payload.logType, LogTypes.Command)
 	local key = if type(payload.logKey) == "string" and payload.logKey ~= "" then payload.logKey else kind
 	local session = getSession(key, kind)
 	local anotherVisible = false
@@ -385,24 +370,23 @@ function LogsGUI:Show(payload)
 
 	session.logType = kind
 	session.targetId = payload.targetId
+
 	session.title = if type(payload.title) == "string" and payload.title ~= "" then payload.title else nil
 	session.sortable = payload.sortable ~= false
 	session.visible = true
+
 	session.needsCenter = not anotherVisible
 	session.needsFocus = true
+	
 	session.query = ""
-	session.logs = {}
-	session.loaded = false
-	session.loading = false
-	session.errorMessage = nil
-	session.refreshRequested = false
+	session.loader:Reset()
 
 	loadLogs(session)
 end
 
 function LogsGUI:Hide(payload)
 	if type(payload) == "table" and (payload.logKey ~= nil or payload.logType ~= nil) then
-		local key = if type(payload.logKey) == "string" and payload.logKey ~= "" then payload.logKey else normalizeType(payload.logType, "command")
+		local key = if type(payload.logKey) == "string" and payload.logKey ~= "" then payload.logKey else normalizeType(payload.logType, LogTypes.Command)
 		local session = sessions[key]
 
 		if session then

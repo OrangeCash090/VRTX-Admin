@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
-local Category = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Rank"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
 local CLEAR_NAMES = {
 	none = true,
@@ -17,7 +17,7 @@ local function parseLevel(text)
 		return true, nil
 	end
 
-	for name, value in pairs(Rank) do
+	for name, value in pairs(RankTypes) do
 		if type(value) == "number" and string.lower(name) == lower then
 			return true, value
 		end
@@ -29,9 +29,9 @@ end
 return {
 	Name = "setrank",
 	Aliases = { "setlevel" },
-	Category = Category.General,
+	Category = CategoryTypes.General,
 	Description = "Sets a persistent rank override for a user.",
-	Level = Rank.Owner,
+	Level = RankTypes.Owner,
 	Params = {
 		{ Name = "target", Type = "string" },
 		{ Name = "rank", Type = "string" },

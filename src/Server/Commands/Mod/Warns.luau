@@ -1,48 +1,37 @@
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
-local Category = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Rank"))
-local PlayerActions = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Actions"):WaitForChild("Players"))
-local Warnings = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Data"):WaitForChild("Warnings"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
+local WindowTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("WindowTypes"))
+local LogTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("LogTypes"))
+local Targets = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Services"):WaitForChild("Player"):WaitForChild("Targets"))
+local Warnings = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Services"):WaitForChild("Moderation"):WaitForChild("Warnings"))
 
 return {
 	Name = "warns",
 	Aliases = {},
-	Category = Category.Information,
+	Category = CategoryTypes.Information,
 	Description = "Opens the warnings window for a player, online or offline.",
-	Level = Rank.Mod,
+	Level = RankTypes.Mod,
 	Params = {
 		{ Name = "target", Type = "string" },
 	},
 
 	Run = function(context, params)
 		local targetText = tostring(params.target)
-		local userId, err = PlayerActions.ResolveUserId(targetText, context.executor, context.notify)
+		local userId, err = Targets.ResolveUserId(targetText, context.executor, context.showWindow)
 
 		if not userId then
-			return false, err or ("could not resolve user '" .. targetText .. "'")
+			return false, err
 		end
 
-		local online = Players:GetPlayerByUserId(userId)
-		local name = if online then online.Name else nil
+		local entries = Warnings.Entries(userId)
+		local storedName = if entries[1] and type(entries[1].targetName) == "string" then entries[1].targetName else nil
+		local name = Targets.ResolveName(userId, storedName or targetText)
 
-		if not name then
-			local entries = Warnings.Entries(userId)
-
-			if entries[1] and type(entries[1].targetName) == "string" and entries[1].targetName ~= "" then
-				name = entries[1].targetName
-			elseif PlayerActions.ParseUserId(targetText) then
-				name = "User " .. tostring(userId)
-			else
-				name = targetText
-			end
-		end
-
-		context.notify({
-			kind = "showwindow",
-			window = "LogsGUI",
-			logType = "warns",
+		context.showWindow({
+			window = WindowTypes.Logs,
+			logType = LogTypes.Warns,
 			logKey = "warns:" .. tostring(userId),
 			targetId = userId,
 			title = "VRTX Admin Warnings: " .. name,

@@ -1,22 +1,15 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
-local Category = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Rank"))
+local CommandFactory = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Dispatch"):WaitForChild("CommandFactory"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
+local WindowTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("WindowTypes"))
 
-return {
+return CommandFactory.Window({
 	Name = "ranks",
 	Aliases = {},
-	Category = Category.Information,
+	Category = CategoryTypes.Information,
 	Description = "Opens the ranked player list window.",
-	Level = Rank.Player,
-	Params = {},
-
-	Run = function(context)
-		context.notify({
-			kind = "showwindow",
-			window = "RanksGUI",
-		})
-
-		return true
-	end,
-}
+	Level = RankTypes.Player,
+	Window = WindowTypes.Ranks,
+})

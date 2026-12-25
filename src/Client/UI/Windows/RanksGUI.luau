@@ -14,7 +14,15 @@
 	the UI.
 ]]--
 
-local Network = require(script.Parent.Parent.Parent:WaitForChild("Core"):WaitForChild("Network"))
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared")
+local CommandTypes = require(Shared:WaitForChild("Types"):WaitForChild("CommandTypes"))
+local Protocol = require(Shared:WaitForChild("Core"):WaitForChild("Protocol"))
+
+local Client = script.Parent.Parent.Parent
+local Core = Client:WaitForChild("Core")
+local Commands = require(Core:WaitForChild("Commands"))
+local ListLoader = require(script.Parent.Parent:WaitForChild("ListLoader"))
 local WindowUtils = require(script.Parent.Parent:WaitForChild("WindowUtils"))
 
 local RanksGUI = {}
@@ -25,39 +33,7 @@ local visible = false
 local needsCenter = true
 local needsFocus = true
 local query = ""
-local players = {}
-local loaded = false
-local loading = false
-local errorMessage = nil
-local refreshRequested = false
-local requestSerial = 0
-
-local function loadRanks()
-	requestSerial += 1
-
-	local serial = requestSerial
-
-	loading = true
-	errorMessage = nil
-
-	task.spawn(function()
-		local result, err = Network.GetRanks()
-
-		if serial ~= requestSerial then
-			return
-		end
-
-		loading = false
-		loaded = true
-
-		if type(result) == "table" then
-			players = result
-		else
-			players = {}
-			errorMessage = tostring(err or "failed to load players")
-		end
-	end)
-end
+local loader = ListLoader.New(Protocol.Requests.RanksList, "failed to load players")
 
 local function displayName(entry)
 	local name = tostring(entry.Name or "?")
@@ -69,13 +45,13 @@ local function displayName(entry)
 	return name
 end
 
-local function filterPlayers(needle)
-	if needle == "" then return players end
+local function filterPlayers(needle, list)
+	if needle == "" then return list end
 
 	local lower = needle:lower()
 	local out = {}
 
-	for _, entry in ipairs(players) do
+	for _, entry in ipairs(list) do
 		local name = displayName(entry)
 		local rank = tostring(entry.Rank or "")
 
@@ -85,6 +61,13 @@ local function filterPlayers(needle)
 	end
 
 	return out
+end
+
+local function executeCommand(name, args, targetId)
+	task.spawn(function()
+		Commands.Execute(name, args, nil, targetId)
+		loader.refreshRequested = true
+	end)
 end
 
 local function groupByRank(list)
@@ -120,13 +103,9 @@ function RanksGUI:Show()
 	needsCenter = true
 	needsFocus = true
 	query = ""
-	players = {}
-	loaded = false
-	loading = false
-	errorMessage = nil
-	refreshRequested = false
 
-	loadRanks()
+	loader:Reset()
+	loader:Load()
 end
 
 function RanksGUI:Hide()
@@ -134,22 +113,14 @@ function RanksGUI:Hide()
 end
 
 function RanksGUI:Draw(ui, interface)
-	if not visible then	return end
+	if not visible then return end
 
-	if refreshRequested then
-		refreshRequested = false
-		loadRanks()
+	if loader.refreshRequested then
+		loader.refreshRequested = false
+		loader:Load()
 	end
 
-	if needsCenter then
-		ui:SetNextWindowPosCenter()
-		needsCenter = false
-	end
-
-	if needsFocus then
-		ui:SetNextWindowFocus()
-		needsFocus = false
-	end
+	needsCenter, needsFocus = WindowUtils.PrepareWindow(ui, needsCenter, needsFocus)
 
 	local open, closed = ui:Begin("VRTX Admin Ranks###ranks", {
 		Size = WINDOW_SIZE,
@@ -157,7 +128,7 @@ function RanksGUI:Draw(ui, interface)
 	})
 
 	WindowUtils.AttachTitleRefresh(ui, function()
-		refreshRequested = true
+		loader.refreshRequested = true
 	end)
 
 	if closed then visible = false end
@@ -168,13 +139,14 @@ function RanksGUI:Draw(ui, interface)
 
 		WindowUtils.BeginListChild(ui, "##ranklist", WINDOW_SIZE.Y)
 
-		local shown = filterPlayers(query)
+		local list = loader.data or {}
+		local shown = filterPlayers(query, list)
 
-		if loading and not loaded then
+		if loader.loading and not loader.loaded then
 			ui:TextDisabled("Loading players...")
-		elseif errorMessage then
-			ui:TextDisabled("Could not load players: " .. errorMessage)
-		elseif #players == 0 then
+		elseif loader.errorMessage then
+			ui:TextDisabled("Could not load players: " .. loader.errorMessage)
+		elseif #list == 0 then
 			ui:TextDisabled("No ranked players found.")
 		elseif #shown == 0 then
 			ui:TextDisabled("No matching players.")
@@ -186,24 +158,28 @@ function RanksGUI:Draw(ui, interface)
 				local header = string.format("%s (%d)##rankgroup_%d", group.rank, #group.entries, level)
 
 				if ui:CollapsingHeader(header, true) then
-					ui:Indent()
+					local entryIndent = 1 + ui.Theme.SpacingX / ui.Theme.Indent
+					ui:Indent(entryIndent)
 
 					for _, entry in ipairs(group.entries) do
 						local name = displayName(entry)
 						local userId = tonumber(entry.UserId)
-						local nameWidth = math.ceil(ui:CalcTextSize(name).X + 2 * ui.Theme.FramePadding)
-						local lineWidth = ui:GetContentRegionAvail().X
+						local targetName = tostring(entry.Name or "?")
 
-						ui:Selectable(name, false, { Width = nameWidth, HoverWidth = lineWidth })
+						ui:PushID(string.format("rank:%s:%s", tostring(entry.UserId or name), tostring(level)))
 
-						if userId then
-							ui:SameLine()
-							ui:AlignTextToFramePadding()
-							ui:TextDisabled(string.format("(%d)", userId))
-						end
+						WindowUtils.DrawSelectableEntry(ui, name, {
+							actionLabel = if userId then "Remove Rank" else nil,
+							onAction = function()
+								executeCommand(CommandTypes.Unrank, { targetName }, userId)
+							end,
+							idText = if userId then string.format("(%d)", userId) else nil,
+						})
+
+						ui:PopID()
 					end
 
-					ui:Unindent()
+					ui:Unindent(entryIndent)
 				end
 			end
 		end

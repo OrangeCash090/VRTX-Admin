@@ -1,21 +1,15 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
+local Loops = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Services"):WaitForChild("Player"):WaitForChild("Loops"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return Loops.Command({
 	Name = "unloopkill",
 	Aliases = { "unlk" },
-	Category = Category.Moderation,
+	Category = CategoryTypes.Moderation,
 	Description = "Stops loop-killing the target players.",
-	Level = Rank.Admin,
-	Params = {
-		{ Name = "targets", Type = "players" },
-	},
-	Run = function(context, params)
-		for _, player in ipairs(params.targets) do
-			context.services.Loops.Stop(context.services.Loops.Key("loopkill", player))
-		end
-
-		return true
-	end,
-}
+	Level = RankTypes.Admin,
+	Action = "stop",
+	Key = "loopkill",
+})

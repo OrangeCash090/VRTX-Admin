@@ -1,19 +1,19 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared")
-local Category = require(Shared:WaitForChild("Category"))
-local Rank = require(Shared:WaitForChild("Rank"))
+local CategoryTypes = require(Shared:WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(Shared:WaitForChild("Types"):WaitForChild("RankTypes"))
 local Version = require(Shared:WaitForChild("Version"))
 
 return {
 	Name = "info",
 	Aliases = { "version" },
-	Category = Category.Information,
+	Category = CategoryTypes.Information,
 	Description = "Shows information about VRTX Admin.",
-	Level = Rank.Player,
+	Level = RankTypes.Player,
 	Params = {},
 
 	Run = function(context)
-		context.notifyOutput(string.format(
+		context.output(string.format(
 			"%s\nServer-authoritative admin system for Vortex.",
 			Version
 		))

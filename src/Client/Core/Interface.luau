@@ -2,8 +2,8 @@
 	Client/Core/Interface.luau
 	Author: @orangecash
 
-	This file is responsible for managing windows and also
-	dispatching payload to Events.luau.
+	This file is responsible for managing windows and registering the
+	window and command-result event listeners on the Network module.
 
 	Interface.Start(): void - Starts the module and initializes
 	listeners over the network for window/ui events.
@@ -15,9 +15,9 @@
 	): bool - Shows the NotifyGUI with the given parameters.
 
 	Interface.ShowResult(
-		string ok, string message
+		bool ok, string? message
 	): bool - A wrapper around Interface.Notify that shows
-	Command Errors.
+	command errors.
 
 	Interface.ShowWindow(
 		string name, table payload
@@ -33,8 +33,11 @@
 	on every loaded window with a VTGui context.
 ]]--
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared")
+local Protocol = require(Shared:WaitForChild("Core"):WaitForChild("Protocol"))
+local WindowTypes = require(Shared:WaitForChild("Types"):WaitForChild("WindowTypes"))
 local Network = require(script.Parent:WaitForChild("Network"))
-local Events = require(script.Parent:WaitForChild("Events"))
 
 local Interface = {}
 
@@ -70,43 +73,56 @@ local function loadWindows()
 	end
 end
 
+local function findWindow(name)
+	for _, entry in ipairs(windows) do
+		if entry.Name == name then
+			return entry
+		end
+	end
+
+	return nil
+end
+
 function Interface.Start()
-	Interface.state.connected = Network.Init(10)
+	Network.On(Protocol.Events.WindowShow, function(payload)
+		if type(payload) == "table" then
+			Interface.ShowWindow(payload.window, payload)
+		end
+	end)
+
+	Network.On(Protocol.Events.WindowHide, function(payload)
+		if type(payload) == "table" then
+			Interface.HideWindow(payload.window, payload)
+		end
+	end)
+
+	Network.On(Protocol.Events.CommandResult, function(payload)
+		if type(payload) == "table" then
+			Interface.ShowResult(payload.ok == true, payload.message)
+		end
+	end)
+
+	Interface.state.connected = Network.Connect(10)
 
 	if not Interface.state.connected then
-		print("[VRTX Admin] server remotes not found. UI is offline.")
+		print("[VRTX Admin] server remote(s) not found. UI is offline.")
 		return
 	end
 
-	Network.OnEvent(function(payload)
-		if payload.kind == "showwindow" then
-			Interface.ShowWindow(payload.window, payload)
-		elseif payload.kind == "hidewindow" then
-			Interface.HideWindow(payload.window, payload)
-		elseif payload.kind == "result" then
-			Interface.ShowResult(payload.ok == true, payload.message)
-		end
+	Network.Call(Protocol.Requests.SessionReady)
+	local ok, prefix = Network.Call(Protocol.Requests.ConfigPrefix)
 
-		Events.Dispatch(payload)
-	end)
-
-	task.spawn(function()
-		local prefix = Network.GetPrefix()
-
-		if type(prefix) == "string" then
-			Interface.state.prefix = prefix
-		end
-	end)
+	if ok and type(prefix) == "string" then
+		Interface.state.prefix = prefix
+	end
 end
 
 function Interface.Notify(heading, message, severity)
 	if message == "" then return false end
-	
 	heading = heading or "Notification"
 
-	return Interface.ShowWindow("NotifyGUI", {
-		kind = "showwindow",
-		window = "NotifyGUI",
+	return Interface.ShowWindow(WindowTypes.Notify, {
+		window = WindowTypes.Notify,
 		message = message,
 		header = heading,
 		title = "Notification",
@@ -123,16 +139,6 @@ function Interface.ShowResult(ok, message)
 	end
 
 	return Interface.Notify("Command Error:", message, "error")
-end
-
-local function findWindow(name)
-	for _, entry in ipairs(windows) do
-		if entry.Name == name then
-			return entry
-		end
-	end
-
-	return nil
 end
 
 function Interface.ShowWindow(name, payload)
@@ -164,6 +170,5 @@ function Interface.Draw(ui)
 end
 
 loadWindows()
-Events.Init(Interface)
 
 return Interface

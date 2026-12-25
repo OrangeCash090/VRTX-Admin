@@ -13,9 +13,8 @@
 ]]--
 
 local Players = game:GetService("Players")
-local Permissions = require(script.Parent.Parent:WaitForChild("Access"):WaitForChild("Permissions"))
-local PlayerActions = require(script.Parent.Parent:WaitForChild("Actions"):WaitForChild("Players"))
-local Messages = require(script.Parent.Parent:WaitForChild("Actions"):WaitForChild("Messages"))
+local Permissions = require(script.Parent.Parent:WaitForChild("Services"):WaitForChild("Access"):WaitForChild("Permissions"))
+local Targets = require(script.Parent.Parent:WaitForChild("Services"):WaitForChild("Player"):WaitForChild("Targets"))
 
 local Params = {}
 
@@ -54,51 +53,12 @@ local function splitList(text, separator)
 	return out
 end
 
-local function allPlayers()
-	return Players:GetPlayers()
-end
-
 local function massTargetError(executor)
 	if Permissions.CanUseMassTarget(executor) then
 		return nil
 	end
 
 	return "your rank cannot use 'all' or 'others'"
-end
-
-local function resolveOne(text, executor, notify)
-	local query = tostring(text)
-	local lower = query:lower()
-
-	if lower == "me" and executor then
-		return executor
-	end
-
-	local players = allPlayers()
-	local idText = string.match(query, "^%%(%d+)$")
-
-	if idText then
-		local userId = tonumber(idText)
-
-		for _, player in ipairs(players) do
-			if player.UserId == userId then
-				return player
-			end
-		end
-
-		return nil, "no player matches '" .. query .. "'", "none"
-	end
-
-	local matches = PlayerActions.FindOnlinePlayers(query)
-
-	if #matches > 0 then
-		local chosen = matches[1]
-		Messages.WarnMultipleMatches(notify, query, matches, chosen)
-		
-		return chosen
-	end
-
-	return nil, "no player matches '" .. query .. "'", "none"
 end
 
 local function resolveMany(text, executor, notify)
@@ -112,7 +72,7 @@ local function resolveMany(text, executor, notify)
 			return nil, denied, "forbidden"
 		end
 
-		return allPlayers()
+		return Players:GetPlayers()
 	end
 
 	if lower == "others" then
@@ -124,7 +84,7 @@ local function resolveMany(text, executor, notify)
 
 		local out = {}
 
-		for _, player in ipairs(allPlayers()) do
+		for _, player in ipairs(Players:GetPlayers()) do
 			if player ~= executor then
 				table.insert(out, player)
 			end
@@ -139,7 +99,7 @@ local function resolveMany(text, executor, notify)
 		local name = string.gsub(part, "%s+", "")
 
 		if name ~= "" then
-			local player, err, reason = resolveOne(name, executor, notify)
+			local player, err, reason = Targets.ResolveOnlinePlayer(name, executor, notify)
 
 			if not player then
 				return nil, err, reason
@@ -159,7 +119,7 @@ end
 local converters = {}
 
 converters.player = function(text, executor, notify)
-	return resolveOne(text, executor, notify)
+	return Targets.ResolveOnlinePlayer(text, executor, notify)
 end
 
 converters.players = function(text, executor, notify)
@@ -253,7 +213,7 @@ function Params.Convert(spec, raw, executor, notify)
 							return nil, denied
 						end
 
-						values[param.Name] = allPlayers()
+						values[param.Name] = Players:GetPlayers()
 					elseif not executor then
 						-- missing required param means "me"
 						return nil, "missing parameter <" .. param.Name .. ">"
@@ -280,7 +240,7 @@ function Params.Convert(spec, raw, executor, notify)
 						return nil, denied
 					end
 
-					values[param.Name] = allPlayers()
+					values[param.Name] = Players:GetPlayers()
 				elseif (param.Type == "player" or param.Type == "players") and not param.Optional then
 					local nextParam = spec.Params[paramIndex + 1]
 					local nextConverter = nextParam and LOOKAHEAD_TYPES[nextParam.Type] and converters[nextParam.Type]

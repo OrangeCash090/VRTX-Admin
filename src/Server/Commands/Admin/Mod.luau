@@ -1,19 +1,12 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
-local Category = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Rank"))
-local Ranks = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Actions"):WaitForChild("Ranks"))
+local Ranks = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Services"):WaitForChild("Ranks"):WaitForChild("Ranks"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return Ranks.Command({
 	Name = "mod",
-	Aliases = {},
-	Category = Category.General,
 	Description = "Sets the target user's rank to Mod.",
-	Level = Rank.Admin,
-	Params = {
-		{ Name = "target", Type = "string" },
-	},
-	Run = function(context, params)
-		return Ranks.SetPersistent(context, params.target, Rank.Mod)
-	end,
-}
+	Level = RankTypes.Admin,
+	Action = "set",
+	RankLevel = RankTypes.Mod,
+})

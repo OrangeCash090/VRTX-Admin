@@ -1,18 +1,19 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
+local CommandFactory = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Dispatch"):WaitForChild("CommandFactory"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return CommandFactory.ServiceCall({
 	Name = "gamegravity",
 	Aliases = { "ggrav", "gamegrav", "workspacegrav" },
-	Category = Category.World,
+	Category = CategoryTypes.World,
 	Description = "Sets Workspace.Gravity.",
-	Level = Rank.Admin,
+	Level = RankTypes.Admin,
 	Params = {
 		{ Name = "value", Type = "number" },
 	},
-	Run = function(context, params)
-		context.services.World.SetGravity(params.value)
-		return true
-	end,
-}
+	Service = "World",
+	Method = "SetGravity",
+	Args = { "value" },
+})

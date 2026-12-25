@@ -1,13 +1,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local CategoryTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
 return {
 	Name = "return",
 	Aliases = { "back" },
-	Category = Category.Teleportation,
+	Category = CategoryTypes.Teleportation,
 	Description = "Returns players to the position saved by :to.",
-	Level = Rank.Mod,
+	Level = RankTypes.Mod,
 	Params = {
 		{ Name = "targets", Type = "players", Optional = true },
 	},
@@ -15,7 +15,7 @@ return {
 		local targets = params.targets or { context.executor }
 
 		for _, player in ipairs(targets) do
-			context.services.Players.Return(player)
+			context.services.Teleport.Return(player)
 		end
 
 		return true

@@ -1,20 +1,27 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local CategoryTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
 return {
 	Name = "unban",
 	Aliases = { },
-	Category = Category.Moderation,
+	Category = CategoryTypes.Moderation,
 	Description = "Removes a user's server ban and global ban.",
-	Level = Rank.Admin,
+	Level = RankTypes.Admin,
 	Params = {
 		{ Name = "target", Type = "string" },
 	},
 	Run = function(context, params)
-		local userId, err = context.services.Players.ResolveUserId(params.target, context.executor, context.notify)
+		local userId, err = context.services.Targets.ResolveUserId(
+			params.target,
+			context.executor,
+			context.showWindow,
+			context.targetUserId
+		)
+		
 		if not userId then return false, err end
 
+		local targetName = context.services.Targets.ResolveName(userId, params.target)
 		local ok, existed = context.services.Bans.RemovePersistent(userId)
 
 		if not ok then
@@ -27,7 +34,7 @@ return {
 			return false, "that user is not banned"
 		end
 
-		context.notifyOutput(string.format("Unbanned %s", tostring(params.target)))
+		context.output(string.format("Unbanned %s", targetName))
 		return true
 	end,
 }

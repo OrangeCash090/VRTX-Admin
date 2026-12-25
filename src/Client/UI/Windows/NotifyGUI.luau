@@ -49,21 +49,6 @@ local WHITE_STYLE = {
 local notifications = {}
 local allocateSlot, releaseSlot = WindowUtils.CreateSlotPool()
 
-local function columnWidthFor(ui, entry)
-	local padding = ui.Theme.Padding
-	local width = entry.width or NOTIFY_WIDTH
-	local reserved = if entry.anonymous then 0 else WindowUtils.AvatarSize.X + ui.Theme.SpacingX
-
-	return math.max(80, width - 2 * padding - reserved)
-end
-
-local function senderText(entry)
-	if entry.header then return entry.header end
-	if entry.anonymous then return "Server:" end
-
-	return WindowUtils.FormatAuthor(entry.author, entry.authorRank) .. ":"
-end
-
 local function windowStyleFor(severity)
 	if severity == "error" then
 		return ERROR_STYLE
@@ -107,73 +92,42 @@ local function applyTitleTextColor(ui, style)
 	end
 end
 
-local function measureLayout(ui, entry)
+local function measureEntry(ui, entry)
 	local padding = ui.Theme.Padding
 	local reserved = if entry.anonymous then 0 else WindowUtils.AvatarSize.X + ui.Theme.SpacingX
-	local sender = senderText(entry)
+	local sender = WindowUtils.SenderText(entry)
 
 	ui:PushFont(ui.Theme.Font, NOTIFY_TEXT_SIZE)
-
 	local senderWidth = ui:CalcTextSize(sender).X
+	ui:PopFont()
+
 	local width = math.max(
 		NOTIFY_WIDTH,
 		math.ceil(senderWidth) + 2 * padding + reserved + 4
 	)
-
 	entry.width = width
 
-	local columnWidth = columnWidthFor(ui, entry)
-	local senderHeight = ui:CalcTextSize(sender, columnWidth).Y
-	local textHeight = ui:CalcTextSize(entry.message, columnWidth).Y
+	local columnWidth = WindowUtils.ColumnWidth(ui, width, entry.anonymous, 80)
+	local bodyHeight = WindowUtils.MeasureMessage(ui, sender, entry.message, NOTIFY_TEXT_SIZE, columnWidth)
 
-	ui:PopFont()
-
-	local rawHeight = senderHeight + ui.Theme.Spacing + textHeight
-	local bodyHeight = math.max(WindowUtils.AvatarSize.Y, rawHeight)
-
-	entry.bodyWidth = math.max(1, width - 2 * padding)
 	entry.bodyHeight = bodyHeight
-
-	local extras = 1 + WindowUtils.ProgressHeight + 2 * ui.Theme.Spacing
-	entry.height = math.ceil(bodyHeight + extras + 2 * padding + ui.Theme.RowHeight)
-end
-
-local function startTween(entry, axis, targetValue, duration, now)
-	WindowUtils.StartTween(entry, axis, axis .. "Tween", targetValue, duration, now)
-end
-
-local function advanceTween(entry, axis, now)
-	return WindowUtils.AdvanceTween(entry, axis, axis .. "Tween", now)
+	entry.height = WindowUtils.BannerHeight(ui, bodyHeight)
 end
 
 local function startExit(entry, offscreenX, now)
 	entry.phase = "exit"
-	startTween(entry, "x", offscreenX, ENTER_TIME, now)
+	WindowUtils.StartTween(entry, "x", "xTween", offscreenX, ENTER_TIME, now)
 end
 
 function NotifyGUI:Show(payload)
-	payload = if type(payload) == "table" then payload else {}
-
-	local entry = WindowUtils.EntryFromPayload(payload, 5)
-	if not entry then return end
-
-	entry.slot = allocateSlot()
-	entry.header = if type(payload.header) == "string" and payload.header ~= "" then payload.header else nil
-	entry.severity = if type(payload.severity) == "string" then payload.severity:lower() else nil
-
-	for _, existing in ipairs(notifications) do
-		existing.needsFocus = false
-	end
-
-	table.insert(notifications, 1, entry)
+	WindowUtils.PushBanner(notifications, payload, 5, allocateSlot, function(entry, data)
+		entry.header = if type(data.header) == "string" and data.header ~= "" then data.header else nil
+		entry.severity = if type(data.severity) == "string" then data.severity:lower() else nil
+	end)
 end
 
 function NotifyGUI:Hide()
-	for _, entry in ipairs(notifications) do
-		releaseSlot(entry.slot)
-	end
-
-	notifications = {}
+	WindowUtils.HideBanners(notifications, releaseSlot)
 end
 
 function NotifyGUI:Draw(ui, interface)
@@ -184,40 +138,16 @@ function NotifyGUI:Draw(ui, interface)
 
 	for _, entry in ipairs(notifications) do
 		if entry.height == nil then
-			measureLayout(ui, entry)
+			measureEntry(ui, entry)
 		end
 	end
 
-	local removedAny = false
+	WindowUtils.AdvanceBannerTweens(notifications, { "x", "y" }, "x", now, function(entry, at)
+		entry.expiresAt = at + entry.duration
+	end)
 
-	for _, entry in ipairs(notifications) do
-		local xCompleted = advanceTween(entry, "x", now)
-		advanceTween(entry, "y", now)
-
-		if xCompleted then
-			if entry.phase == "enter" then
-				entry.phase = "visible"
-				entry.expiresAt = now + entry.duration
-			elseif entry.phase == "exit" then
-				entry.finished = true
-				removedAny = true
-			end
-		end
-	end
-
-	if removedAny then
-		local remaining = {}
-
-		for _, entry in ipairs(notifications) do
-			if entry.finished then
-				releaseSlot(entry.slot)
-			else
-				table.insert(remaining, entry)
-			end
-		end
-
-		notifications = remaining
-		if #notifications == 0 then return end
+	if WindowUtils.RemoveFinishedBanners(notifications, releaseSlot) and #notifications == 0 then
+		return
 	end
 
 	local offscreenX = screen.X + 4
@@ -240,27 +170,10 @@ function NotifyGUI:Draw(ui, interface)
 			entry.y = targetY
 			entry.phase = "enter"
 
-			startTween(entry, "x", restX, ENTER_TIME, now)
+			WindowUtils.StartTween(entry, "x", "xTween", restX, ENTER_TIME, now)
 		elseif entry.phase ~= "exit" then
-			if entry.xTween then
-				if entry.xTween.to ~= restX then
-					startTween(entry, "x", restX, ENTER_TIME, now)
-				end
-			elseif math.abs(entry.x - restX) > 0.5 then
-				startTween(entry, "x", restX, ENTER_TIME, now)
-			else
-				entry.x = restX
-			end
-
-			if entry.yTween then
-				if entry.yTween.to ~= targetY then
-					startTween(entry, "y", targetY, ENTER_TIME, now)
-				end
-			elseif math.abs(entry.y - targetY) > 0.5 then
-				startTween(entry, "y", targetY, ENTER_TIME, now)
-			else
-				entry.y = targetY
-			end
+			WindowUtils.DriveBannerTween(entry, "x", restX, ENTER_TIME, now)
+			WindowUtils.DriveBannerTween(entry, "y", targetY, ENTER_TIME, now)
 		end
 
 		if entry.phase == "visible" and entry.expiresAt and now >= entry.expiresAt then
@@ -269,8 +182,7 @@ function NotifyGUI:Draw(ui, interface)
 	end
 
 	for _, entry in ipairs(notifications) do
-		local columnWidth = columnWidthFor(ui, entry)
-		local sender = senderText(entry)
+		local columnWidth = WindowUtils.ColumnWidth(ui, entry.width, entry.anonymous, 80)
 
 		ui:SetNextWindowPos(Vector2.new(math.floor(entry.x), math.floor(entry.y)))
 		ui:SetNextWindowSize(Vector2.new(entry.width, entry.height))
@@ -296,31 +208,22 @@ function NotifyGUI:Draw(ui, interface)
 		end
 
 		if open then
-			ui:BeginChild("##notifybody", Vector2.new(entry.bodyWidth, entry.bodyHeight), {
-				Border = false,
-				BackgroundTransparency = 1,
-				Padding = 0,
+			local fillColor = if style and style.Progress then style.Progress else nil
+
+			WindowUtils.DrawBannerBody(ui, {
+				childId = "##notifybody",
+				width = entry.width,
+				bodyHeight = entry.bodyHeight,
+				sender = WindowUtils.SenderText(entry),
+				message = entry.message,
+				author = entry.author,
+				authorId = entry.authorId,
+				anonymous = entry.anonymous,
+				textSize = NOTIFY_TEXT_SIZE,
+				columnWidth = columnWidth,
+				fraction = WindowUtils.ProgressFraction(entry.expiresAt, entry.duration, now),
+				progressColor = fillColor,
 			})
-
-			WindowUtils.DrawMessageRow(
-				ui,
-				sender,
-				entry.message,
-				entry.author,
-				entry.authorId,
-				entry.anonymous,
-				NOTIFY_TEXT_SIZE,
-				columnWidth
-			)
-
-			ui:EndChild()
-			ui:Separator()
-
-			local available = ui:GetContentRegionAvail().X
-			local fillColor = if style and style.Progress then style.Progress else WindowUtils.ProgressColor
-			local fraction = WindowUtils.ProgressFraction(entry.expiresAt, entry.duration, now)
-			
-			WindowUtils.DrawProgressBar(ui, fraction, available, WindowUtils.ProgressHeight, fillColor)
 		end
 
 		ui:End()

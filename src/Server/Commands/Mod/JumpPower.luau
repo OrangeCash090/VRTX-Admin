@@ -1,22 +1,19 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
+local CommandFactory = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Dispatch"):WaitForChild("CommandFactory"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return CommandFactory.TargetAction({
 	Name = "jumppower",
 	Aliases = { "jp", "jpower", "setjumppower" },
-	Category = Category.Character,
+	Category = CategoryTypes.Character,
 	Description = "Sets the target players' jump power.",
-	Level = Rank.Mod,
+	Level = RankTypes.Mod,
 	Params = {
 		{ Name = "targets", Type = "players" },
 		{ Name = "power", Type = "number" },
 	},
-	Run = function(context, params)
-		for _, player in ipairs(params.targets) do
-			context.services.Players.SetJumpPower(player, params.power)
-		end
-
-		return true
-	end,
-}
+	Method = "SetJumpPower",
+	ArgName = "power",
+})

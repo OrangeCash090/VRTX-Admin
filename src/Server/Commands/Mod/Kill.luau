@@ -1,22 +1,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
+local CommandFactory = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Dispatch"):WaitForChild("CommandFactory"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return CommandFactory.TargetAction({
 	Name = "kill",
-	Aliases = { },
-	Category = Category.Moderation,
+	Category = CategoryTypes.Moderation,
 	Description = "Sets the target players' health to zero.",
-	Level = Rank.Mod,
-	Params = {
-		{ Name = "targets", Type = "players" },
-	},
-
-	Run = function(context, params)
-		for _, player in ipairs(params.targets) do
-			context.services.Players.Kill(player)
-		end
-
-		return true
-	end,
-}
+	Level = RankTypes.Mod,
+	Method = "Kill",
+})

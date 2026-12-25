@@ -1,22 +1,18 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
+local CommandFactory = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Dispatch"):WaitForChild("CommandFactory"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return CommandFactory.TargetAction({
 	Name = "explode",
-	Aliases = {},
-	Category = Category.Moderation,
+	Category = CategoryTypes.Moderation,
 	Description = "Explodes the target players.",
-	Level = Rank.Mod,
+	Level = RankTypes.Mod,
 	Params = {
 		{ Name = "targets", Type = "players" },
 		{ Name = "radius", Type = "number", Optional = true },
 	},
-	Run = function(context, params)
-		for _, player in ipairs(params.targets) do
-			context.services.Players.Explode(player, params.radius)
-		end
-
-		return true
-	end,
-}
+	Method = "Explode",
+	ArgName = "radius",
+})

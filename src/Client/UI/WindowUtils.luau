@@ -1,5 +1,5 @@
 --[[
-	Client/UI/Windows/WindowUtils.luau
+	Client/UI/WindowUtils.luau
 	Author: @orangecash
 
 	This file is basically just a bunch of helpful
@@ -12,11 +12,6 @@ local WindowUtils = {}
 WindowUtils.AvatarSize = Vector2.new(96, 96)
 WindowUtils.AvatarTitleColor = Color3.fromRGB(36, 69, 109)
 WindowUtils.ProgressHeight = 3
-WindowUtils.ProgressColor = Color3.fromRGB(110, 190, 255)
-
-function WindowUtils.Clamp(value, minimum, maximum)
-	return math.max(minimum, math.min(maximum, value))
-end
 
 function WindowUtils.ScreenSize(ui)
 	local screen = ui.Gui.AbsoluteSize
@@ -30,7 +25,7 @@ end
 
 function WindowUtils.ProgressFraction(expiresAt, duration, now)
 	if not expiresAt or duration <= 0 then return 1 end
-	return WindowUtils.Clamp((expiresAt - now) / duration, 0, 1)
+	return math.clamp((expiresAt - now) / duration, 0, 1)
 end
 
 function WindowUtils.CleanDuration(value, default, minimum, maximum)
@@ -38,7 +33,7 @@ function WindowUtils.CleanDuration(value, default, minimum, maximum)
 		return default
 	end
 
-	return WindowUtils.Clamp(value, minimum, maximum)
+	return math.clamp(value, minimum, maximum)
 end
 
 function WindowUtils.AvatarInitial(name)
@@ -119,7 +114,7 @@ function WindowUtils.DrawMessageRow(ui, sender, message, author, authorId, anony
 end
 
 function WindowUtils.DrawProgressBar(ui, fraction, width, height, color)
-	local fillColor = color or WindowUtils.ProgressColor
+	local fillColor = color or ui.Theme.PlotHistogram
 	local trackColor = fillColor:Lerp(Color3.new(0, 0, 0), 0.7)
 
 	ui:PushStyleColor(ui.Col.FrameBg, trackColor)
@@ -133,7 +128,7 @@ function WindowUtils.DrawProgressBar(ui, fraction, width, height, color)
 	ui:PopStyleColor(2)
 end
 
-local function ensureTitleRefreshButton(ui, node, onRefresh)
+local function ensureTitleRefreshButton(ui, node)
 	if node.vrtxRefreshButton then return node.vrtxRefreshButton end
 
 	local rowHeight = ui.Theme.RowHeight
@@ -154,7 +149,11 @@ local function ensureTitleRefreshButton(ui, node, onRefresh)
 	button.ZIndex = 4
 	button.Parent = node.titleBar
 
-	button.Activated:Connect(onRefresh)
+	button.Activated:Connect(function()
+		if node.vrtxOnRefresh then
+			node.vrtxOnRefresh()
+		end
+	end)
 
 	button.MouseEnter:Connect(function()
 		button.BackgroundTransparency = 0
@@ -180,7 +179,8 @@ function WindowUtils.AttachTitleRefresh(ui, onRefresh)
 	local node = ui._context and ui._context.node
 
 	if node and node.titleBar then
-		ensureTitleRefreshButton(ui, node, onRefresh)
+		node.vrtxOnRefresh = onRefresh
+		ensureTitleRefreshButton(ui, node)
 		reserveTitleButtonSpace(ui, node)
 	end
 end
@@ -211,6 +211,28 @@ function WindowUtils.DrawSearchSortRow(ui, searchId, query, sortIndex, sortModes
 	local newSortIndex = ui:Combo("##" .. sortId, sortIndex, sortModes)
 
 	return newQuery, newSortIndex
+end
+
+function WindowUtils.DrawEntryContextMenu(ui, actionLabel)
+	if not ui:BeginPopupContextItem("entry") then return false end
+
+	local closeLabel = "Close"
+	local padding = 2 * ui.Theme.FramePadding
+	local buttonWidth = math.ceil(math.max(
+		ui:CalcTextSize(actionLabel).X + padding,
+		ui:CalcTextSize(closeLabel).X + padding
+	))
+	local buttonSize = Vector2.new(buttonWidth, ui.Theme.RowHeight)
+
+	local action = ui:Button(actionLabel, buttonSize)
+	local close = ui:Button(closeLabel, buttonSize)
+
+	if action or close then
+		ui:CloseCurrentPopup()
+	end
+
+	ui:EndPopup()
+	return action
 end
 
 local function listHeight(ui, fallback)
@@ -291,7 +313,7 @@ function WindowUtils.AdvanceTween(holder, field, tweenField, now)
 	local alpha = 1
 
 	if tween.duration > 0 then
-		alpha = WindowUtils.Clamp((now - tween.start) / tween.duration, 0, 1)
+		alpha = math.clamp((now - tween.start) / tween.duration, 0, 1)
 	end
 
 	holder[field] = tween.from + (tween.to - tween.from) * alpha
@@ -299,11 +321,204 @@ function WindowUtils.AdvanceTween(holder, field, tweenField, now)
 	if alpha >= 1 then
 		holder[field] = tween.to
 		holder[tweenField] = nil
-		
+
 		return true
 	end
 
 	return false
+end
+
+function WindowUtils.PrepareWindow(ui, needsCenter, needsFocus, centerSize)
+	if needsCenter then
+		ui:SetNextWindowPosCenter(centerSize)
+		needsCenter = false
+	end
+
+	if needsFocus then
+		ui:SetNextWindowFocus()
+		needsFocus = false
+	end
+
+	return needsCenter, needsFocus
+end
+
+function WindowUtils.SenderText(entry)
+	if entry.header then
+		return entry.header
+	end
+
+	if entry.anonymous then
+		return "Server:"
+	end
+
+	return WindowUtils.FormatAuthor(entry.author, entry.authorRank) .. ":"
+end
+
+function WindowUtils.ColumnWidth(ui, width, anonymous, minimum)
+	local padding = ui.Theme.Padding
+	local reserved = if anonymous then 0 else WindowUtils.AvatarSize.X + ui.Theme.SpacingX
+
+	return math.max(minimum or 80, width - 2 * padding - reserved)
+end
+
+function WindowUtils.MeasureMessage(ui, sender, message, textSize, columnWidth)
+	ui:PushFont(ui.Theme.Font, textSize)
+
+	local senderHeight = ui:CalcTextSize(sender, columnWidth).Y
+	local textHeight = ui:CalcTextSize(message, columnWidth).Y
+
+	ui:PopFont()
+
+	return math.max(WindowUtils.AvatarSize.Y, senderHeight + ui.Theme.Spacing + textHeight)
+end
+
+function WindowUtils.BannerHeight(ui, bodyHeight)
+	local extras = 1 + WindowUtils.ProgressHeight + 2 * ui.Theme.Spacing
+	return math.ceil(bodyHeight + extras + 2 * ui.Theme.Padding + ui.Theme.RowHeight)
+end
+
+function WindowUtils.DrawBannerBody(ui, options)
+	local bodyWidth = math.max(1, options.width - 2 * ui.Theme.Padding)
+
+	ui:BeginChild(options.childId, Vector2.new(bodyWidth, options.bodyHeight), {
+		Border = false,
+		BackgroundTransparency = 1,
+		Padding = 0,
+	})
+
+	WindowUtils.DrawMessageRow(
+		ui,
+		options.sender,
+		options.message,
+		options.author,
+		options.authorId,
+		options.anonymous,
+		options.textSize,
+		options.columnWidth
+	)
+
+	ui:EndChild()
+	ui:Separator()
+
+	local available = ui:GetContentRegionAvail().X
+	WindowUtils.DrawProgressBar(
+		ui,
+		options.fraction,
+		available,
+		WindowUtils.ProgressHeight,
+		options.progressColor
+	)
+end
+
+function WindowUtils.PushBanner(entries, payload, defaultDuration, allocateSlot, configure)
+	payload = if type(payload) == "table" then payload else {}
+
+	local entry = WindowUtils.EntryFromPayload(payload, defaultDuration)
+	if not entry then return nil end
+
+	entry.slot = allocateSlot()
+
+	if configure then
+		configure(entry, payload)
+	end
+
+	for _, existing in ipairs(entries) do
+		existing.needsFocus = false
+	end
+
+	table.insert(entries, 1, entry)
+	return entry
+end
+
+function WindowUtils.HideBanners(entries, releaseSlot)
+	for _, entry in ipairs(entries) do
+		releaseSlot(entry.slot)
+	end
+
+	table.clear(entries)
+end
+
+function WindowUtils.AdvanceBannerTweens(entries, axes, primaryAxis, now, onEnter)
+	for _, entry in ipairs(entries) do
+		local primaryCompleted = false
+
+		for _, axis in ipairs(axes) do
+			local completed = WindowUtils.AdvanceTween(entry, axis, axis .. "Tween", now)
+
+			if axis == primaryAxis then
+				primaryCompleted = completed
+			end
+		end
+
+		if primaryCompleted then
+			if entry.phase == "enter" then
+				entry.phase = "visible"
+
+				if onEnter then
+					onEnter(entry, now)
+				end
+			elseif entry.phase == "exit" then
+				entry.finished = true
+			end
+		end
+	end
+end
+
+function WindowUtils.RemoveFinishedBanners(entries, releaseSlot)
+	local index = #entries
+	local removedAny = false
+
+	while index >= 1 do
+		local entry = entries[index]
+
+		if entry.finished then
+			releaseSlot(entry.slot)
+			table.remove(entries, index)
+			removedAny = true
+		end
+
+		index -= 1
+	end
+
+	return removedAny
+end
+
+function WindowUtils.DriveBannerTween(entry, axis, target, duration, now)
+	local field = axis .. "Tween"
+	local tween = entry[field]
+
+	if tween then
+		if tween.to ~= target then
+			WindowUtils.StartTween(entry, axis, field, target, duration, now)
+		end
+	elseif math.abs(entry[axis] - target) > 0.5 then
+		WindowUtils.StartTween(entry, axis, field, target, duration, now)
+	else
+		entry[axis] = target
+	end
+end
+
+function WindowUtils.DrawSelectableEntry(ui, label, options)
+	local labelWidth = math.ceil(ui:CalcTextSize(label).X + 2 * ui.Theme.FramePadding)
+	local lineWidth = ui:GetContentRegionAvail().X
+
+	ui:Selectable(label, false, { Width = labelWidth, HoverWidth = lineWidth })
+
+	if options.tooltip then
+		ui:SetItemTooltip(options.tooltip)
+	end
+
+	if options.actionLabel then
+		if WindowUtils.DrawEntryContextMenu(ui, options.actionLabel) then
+			options.onAction()
+		end
+	end
+
+	if options.idText then
+		ui:SameLine()
+		ui:AlignTextToFramePadding()
+		ui:TextDisabled(options.idText)
+	end
 end
 
 return WindowUtils

@@ -1,16 +1,15 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
+local CommandFactory = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Dispatch"):WaitForChild("CommandFactory"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return CommandFactory.ServiceCall({
 	Name = "resetlighting",
 	Aliases = { "fixlighting" },
-	Category = Category.World,
+	Category = CategoryTypes.World,
 	Description = "Restores the lighting values captured at server start.",
-	Level = Rank.Mod,
-	Params = {},
-	Run = function(context, params)
-		context.services.World.ResetLighting()
-		return true
-	end,
-}
+	Level = RankTypes.Mod,
+	Service = "World",
+	Method = "ResetLighting",
+})

@@ -18,7 +18,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared")
-local Command = require(Shared:WaitForChild("Command"))
+local Command = require(Shared:WaitForChild("Core"):WaitForChild("Command"))
 
 local Registry = {}
 local commands = {}

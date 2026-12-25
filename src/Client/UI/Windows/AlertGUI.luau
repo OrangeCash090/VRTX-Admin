@@ -22,42 +22,37 @@ local MESSAGE_TEXT_SIZE = 18
 
 local active = false
 local messageText = ""
+
 local authorName = "Admin"
 local authorRank = ""
 local authorUserId = 0
 local anonymous = false
+
 local duration = 10
 local expiresAt = 0
+
 local needsFocus = false
 local needsCenter = false
+
 local layoutHeight = nil
 local layoutBodyHeight = nil
 local layoutColumnWidth = nil
 
 local function senderText()
-	if anonymous then return "Server:" end
-	return WindowUtils.FormatAuthor(authorName, authorRank) .. ":"
+	return WindowUtils.SenderText({
+		anonymous = anonymous,
+		author = authorName,
+		authorRank = authorRank,
+	})
 end
 
 local function measureLayout(ui)
-	local padding = ui.Theme.Padding
-	local reserved = if anonymous then 0 else WindowUtils.AvatarSize.X + ui.Theme.SpacingX
-	local columnWidth = math.max(160, MESSAGE_WIDTH - 2 * padding - reserved)
-	local sender = senderText()
-
-	ui:PushFont(ui.Theme.Font, MESSAGE_TEXT_SIZE)
-
-	local senderHeight = ui:CalcTextSize(sender, columnWidth).Y
-	local textHeight = ui:CalcTextSize(messageText, columnWidth).Y
-
-	ui:PopFont()
-
-	local bodyHeight = math.max(WindowUtils.AvatarSize.Y, senderHeight + ui.Theme.Spacing + textHeight)
-	local extras = 1 + WindowUtils.ProgressHeight + 2 * ui.Theme.Spacing
+	local columnWidth = WindowUtils.ColumnWidth(ui, MESSAGE_WIDTH, anonymous, 160)
+	local bodyHeight = WindowUtils.MeasureMessage(ui, senderText(), messageText, MESSAGE_TEXT_SIZE, columnWidth)
 
 	layoutBodyHeight = bodyHeight
 	layoutColumnWidth = columnWidth
-	layoutHeight = math.ceil(bodyHeight + extras + 2 * padding + ui.Theme.RowHeight)
+	layoutHeight = WindowUtils.BannerHeight(ui, bodyHeight)
 end
 
 function AlertGUI:Show(payload)
@@ -68,11 +63,14 @@ function AlertGUI:Show(payload)
 	authorRank = tostring(payload.authorRank or "")
 	authorUserId = tonumber(payload.authorId) or 0
 	anonymous = payload.anonymous == true
+
 	duration = WindowUtils.CleanDuration(payload.duration, 10, 1, 120)
 	expiresAt = os.clock() + duration
 	active = true
+
 	needsFocus = true
 	needsCenter = true
+
 	layoutHeight = nil
 	layoutBodyHeight = nil
 	layoutColumnWidth = nil
@@ -98,26 +96,19 @@ function AlertGUI:Draw(ui, interface)
 
 	local fraction = WindowUtils.ProgressFraction(expiresAt, duration, now)
 
-	if needsCenter then
-		ui:SetNextWindowPosCenter(Vector2.new(MESSAGE_WIDTH, layoutHeight))
-		needsCenter = false
-	end
-
-	if needsFocus then
-		ui:SetNextWindowFocus()
-		needsFocus = false
-	end
+	needsCenter, needsFocus = WindowUtils.PrepareWindow(
+		ui,
+		needsCenter,
+		needsFocus,
+		Vector2.new(MESSAGE_WIDTH, layoutHeight)
+	)
 
 	ui:PushStyleColor(ui.Col.TitleBg, ui.Theme.TitleBarActive)
 
-	local open, closed = ui:Begin("VRTX Admin Alert###alertwindow", {
-		Size = Vector2.new(MESSAGE_WIDTH, layoutHeight),
-		Closable = true,
-		NoResize = true,
-		NoScrollbar = true,
-		NoScrollWithMouse = true,
-		NoCollapse = true,
-	})
+	local open, closed = ui:Begin(
+		"VRTX Admin Alert###alertwindow",
+		WindowUtils.MessageWindowOptions(MESSAGE_WIDTH, layoutHeight)
+	)
 
 	ui:PopStyleColor()
 
@@ -126,32 +117,19 @@ function AlertGUI:Draw(ui, interface)
 	end
 
 	if open and active then
-		local padding = ui.Theme.Padding
-		local bodyWidth = math.max(1, MESSAGE_WIDTH - 2 * padding)
-
-		ui:BeginChild("##alertbody", Vector2.new(bodyWidth, layoutBodyHeight), {
-			Border = false,
-			BackgroundTransparency = 1,
-			Padding = 0,
+		WindowUtils.DrawBannerBody(ui, {
+			childId = "##alertbody",
+			width = MESSAGE_WIDTH,
+			bodyHeight = layoutBodyHeight,
+			sender = senderText(),
+			message = messageText,
+			author = authorName,
+			authorId = authorUserId,
+			anonymous = anonymous,
+			textSize = MESSAGE_TEXT_SIZE,
+			columnWidth = layoutColumnWidth,
+			fraction = fraction,
 		})
-
-		WindowUtils.DrawMessageRow(
-			ui,
-			senderText(),
-			messageText,
-			authorName,
-			authorUserId,
-			anonymous,
-			MESSAGE_TEXT_SIZE,
-			layoutColumnWidth
-		)
-
-		ui:EndChild()
-
-		ui:Separator()
-
-		local available = ui:GetContentRegionAvail().X
-		WindowUtils.DrawProgressBar(ui, fraction, available, WindowUtils.ProgressHeight)
 	end
 
 	ui:End()

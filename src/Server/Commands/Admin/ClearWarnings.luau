@@ -1,26 +1,25 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
-local Category = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Rank"))
-local PlayerActions = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Actions"):WaitForChild("Players"))
-local Warnings = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Data"):WaitForChild("Warnings"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
+local Targets = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Services"):WaitForChild("Player"):WaitForChild("Targets"))
+local Warnings = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Services"):WaitForChild("Moderation"):WaitForChild("Warnings"))
 
 return {
 	Name = "clearwarnings",
 	Aliases = { "clearwarns", "clrwarns" },
-	Category = Category.Moderation,
+	Category = CategoryTypes.Moderation,
 	Description = "Removes all warnings from a player, online or offline.",
-	Level = Rank.Admin,
+	Level = RankTypes.Admin,
 	Params = {
 		{ Name = "target", Type = "string" },
 	},
 
 	Run = function(context, params)
-		local targetText = tostring(params.target)
-		local userId, err = PlayerActions.ResolveUserId(targetText, context.executor, context.notify)
+		local userId, targetName = Targets.ResolveTarget(params.target, context.executor, context.showWindow)
 
 		if not userId then
-			return false, err or ("could not resolve user '" .. targetText .. "'")
+			return false, targetName
 		end
 
 		local cleared, clearErr = Warnings.Clear(userId)
@@ -29,7 +28,7 @@ return {
 			return false, clearErr or "failed to clear warnings"
 		end
 
-		context.notifyOutput(string.format("Cleared all warnings for %s", targetText))
+		context.output(string.format("Cleared all warnings for %s", targetName))
 		return true
 	end,
 }

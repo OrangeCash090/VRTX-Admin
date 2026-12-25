@@ -6,4 +6,4 @@
 	display.
 ]]--
 
-return "VRTX Admin v0.1 (DEMO)"
+return "VRTX Admin v0.2.0"

@@ -9,4 +9,4 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Root = ReplicatedStorage:WaitForChild("VRTXAdmin")
 
-require(Root:WaitForChild("Server"):WaitForChild("Core"):WaitForChild("Main"))
+require(Root:WaitForChild("Server"):WaitForChild("Main"))

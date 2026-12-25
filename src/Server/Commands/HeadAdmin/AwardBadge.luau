@@ -1,14 +1,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local CategoryTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 local BadgeService = game:GetService("BadgeService")
 
 return {
 	Name = "awardbadge",
 	Aliases = { "badge", "givebadge" },
-	Category = Category.General,
+	Category = CategoryTypes.General,
 	Description = "Awards a badge to the target players.",
-	Level = Rank.HeadAdmin,
+	Level = RankTypes.HeadAdmin,
 	Params = {
 		{ Name = "targets", Type = "players" },
 		{ Name = "badgeId", Type = "number" },

@@ -1,16 +1,16 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local CategoryTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
 return {
 	Name = "timedate",
 	Aliases = { "date" },
-	Category = Category.Information,
+	Category = CategoryTypes.Information,
 	Description = "Shows the current server time and date.",
-	Level = Rank.Player,
+	Level = RankTypes.Player,
 	Params = {},
 	Run = function(context)
-		context.notifyOutput("Server time: " .. os.date("%Y-%m-%d %H:%M:%S"))
+		context.output("Server time: " .. os.date("%Y-%m-%d %H:%M:%S"))
 		return true
 	end,
 }

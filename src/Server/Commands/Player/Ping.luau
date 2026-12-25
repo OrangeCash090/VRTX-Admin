@@ -1,17 +1,17 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local CategoryTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
 return {
 	Name = "ping",
 	Aliases = {},
-	Category = Category.General,
+	Category = CategoryTypes.General,
 	Description = "Checks that the command pipeline is working.",
-	Level = Rank.Player,
+	Level = RankTypes.Player,
 	Params = {},
 
 	Run = function(context)
-		context.notifyOutput("pong")
+		context.output("pong")
 		return true
 	end,
 }

@@ -1,14 +1,15 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
-local Category = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Rank"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local Protocol = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Core"):WaitForChild("Protocol"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
 return {
 	Name = "fly",
 	Aliases = {},
-	Category = Category.Character,
+	Category = CategoryTypes.Character,
 	Description = "Lets the target players fly.",
-	Level = Rank.Mod,
+	Level = RankTypes.Mod,
 	Params = {
 		{ Name = "targets", Type = "players" },
 	},
@@ -22,7 +23,7 @@ return {
 			local ok, err = FlyServer.Start(player)
 
 			if ok then
-				if context.services.ClientEvents.Send(context, player, "fly", {
+				if context.send(player, Protocol.Events.Fly, {
 					active = true,
 					speed = FlyServer.GetSpeed(player),
 				}) then

@@ -1,21 +1,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
+local VRTXAdmin = ReplicatedStorage:WaitForChild("VRTXAdmin")
+local CommandFactory = require(VRTXAdmin:WaitForChild("Server"):WaitForChild("Dispatch"):WaitForChild("CommandFactory"))
+local CategoryTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local RankTypes = require(VRTXAdmin:WaitForChild("Shared"):WaitForChild("Types"):WaitForChild("RankTypes"))
 
-return {
+return CommandFactory.TargetAction({
 	Name = "resetstats",
 	Aliases = { "rs" },
-	Category = Category.Players,
+	Category = CategoryTypes.Players,
 	Description = "Resets the target players' numeric leaderstats to zero.",
-	Level = Rank.Admin,
-	Params = {
-		{ Name = "targets", Type = "players" },
-	},
-	Run = function(context, params)
-		for _, player in ipairs(params.targets) do
-			context.services.Players.ResetStats(player)
-		end
-
-		return true
-	end,
-}
+	Level = RankTypes.Admin,
+	Method = "ResetStats",
+})

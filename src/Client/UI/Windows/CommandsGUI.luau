@@ -15,9 +15,11 @@
 ]]--
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Category = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Category"))
-local Rank = require(ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared"):WaitForChild("Rank"))
-local Network = require(script.Parent.Parent.Parent:WaitForChild("Core"):WaitForChild("Network"))
+local Shared = ReplicatedStorage:WaitForChild("VRTXAdmin"):WaitForChild("Shared")
+local CategoryTypes = require(Shared:WaitForChild("Types"):WaitForChild("CategoryTypes"))
+local Protocol = require(Shared:WaitForChild("Core"):WaitForChild("Protocol"))
+local RankTypes = require(Shared:WaitForChild("Types"):WaitForChild("RankTypes"))
+local ListLoader = require(script.Parent.Parent:WaitForChild("ListLoader"))
 local WindowUtils = require(script.Parent.Parent:WaitForChild("WindowUtils"))
 
 local CommandsGUI = {}
@@ -28,32 +30,7 @@ local visible = false
 local needsCenter = true
 local query = ""
 local sortIndex = 1
-
-local commands = {}
-local loaded = false
-local loading = false
-
-local function loadCommands()
-	if loading then return end
-	loading = true
-
-	task.spawn(function()
-		local result, err = Network.GetCommands()
-
-		if result then
-			commands = result
-			loaded = true
-		else
-			print("[VRTX Admin] could not load commands: " .. tostring(err))
-		end
-
-		loading = false
-	end)
-end
-
-local function firstWord(text)
-	return string.match(text, "^%S*") or ""
-end
+local loader = ListLoader.New(Protocol.Requests.CommandsList, "failed to load commands")
 
 local function matches(command, needle)
 	if needle == "" then return true end
@@ -79,10 +56,10 @@ local function matches(command, needle)
 	return false
 end
 
-local function filterCommands(needle)
+local function filterCommands(needle, list)
 	local out = {}
 
-	for _, command in ipairs(commands) do
+	for _, command in ipairs(list) do
 		if matches(command, needle) then
 			table.insert(out, command)
 		end
@@ -96,20 +73,14 @@ local function byName(a, b)
 end
 
 local function categoryOrder(name)
-	for index, value in ipairs(Category.All) do
-		if value == name then
-			return index
-		end
-	end
-
-	return #Category.All + 1
+	return table.find(CategoryTypes.All, name) or (#CategoryTypes.All + 1)
 end
 
 local function groupByCategory(list)
 	local groups, order = {}, {}
 
 	for _, command in ipairs(list) do
-		local category = command.Category or Category.General
+		local category = command.Category or CategoryTypes.General
 		local entries = groups[category]
 
 		if not entries then
@@ -174,7 +145,7 @@ local function commandTooltip(command)
 		"Aliases: %s\nDescription: %s\nRank: %s",
 		aliasText,
 		description,
-		Rank.GetName(command.Level or 0)
+		RankTypes.GetName(command.Level or 0)
 	)
 end
 
@@ -206,7 +177,9 @@ end
 
 function CommandsGUI:Show()
 	open()
-	loadCommands()
+	
+	loader:Reset()
+	loader:Load()
 end
 
 function CommandsGUI:Hide()
@@ -216,14 +189,20 @@ end
 function CommandsGUI:Draw(ui, interface)
 	if not visible then return end
 
-	local prefix = interface.state.prefix or ""
-
-	if needsCenter then
-		ui:SetNextWindowPosCenter()
-		needsCenter = false
+	if loader.refreshRequested then
+		loader.refreshRequested = false
+		loader:Load()
 	end
 
+	local prefix = interface.state.prefix or ""
+
+	needsCenter = WindowUtils.PrepareWindow(ui, needsCenter, false)
+
 	local windowOpen, closed = ui:Begin("VRTX Admin Commands##commands", { Closable = true })
+
+	WindowUtils.AttachTitleRefresh(ui, function()
+		loader.refreshRequested = true
+	end)
 
 	if closed then
 		visible = false
@@ -243,14 +222,17 @@ function CommandsGUI:Draw(ui, interface)
 
 		WindowUtils.BeginListChild(ui, "##commandlist", 360)
 
-		local visibleCommands = filterCommands(firstWord(query))
+		local list = loader.data or {}
+		local visibleCommands = filterCommands(string.match(query, "^%S*"), list)
 
 		if #visibleCommands == 0 then
-			if loading then
+			if loader.loading and not loader.loaded then
 				ui:TextDisabled("Loading commands...")
-			elseif not loaded then
+			elseif loader.errorMessage then
+				ui:TextDisabled("Could not load commands: " .. loader.errorMessage)
+			elseif not loader.loaded then
 				ui:TextDisabled("No commands loaded.")
-			elseif #commands == 0 then
+			elseif #list == 0 then
 				ui:TextDisabled("No commands available.")
 			else
 				ui:TextDisabled("No matching commands.")
@@ -283,7 +265,7 @@ function CommandsGUI:Draw(ui, interface)
 
 			for _, level in ipairs(levels) do
 				local entries = groups[level]
-				local header = string.format("%s (%d)##rank_%d", Rank.GetName(level), #entries, level)
+				local header = string.format("%s (%d)##rank_%d", RankTypes.GetName(level), #entries, level)
 
 				if ui:CollapsingHeader(header, true) then
 					ui:Indent()
