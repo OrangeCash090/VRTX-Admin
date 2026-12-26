@@ -29,7 +29,11 @@ do
 		return inst
 	end
 
-	local function set(inst, key, value) if inst[key] ~= value then inst[key] = value end end
+	local function set(inst, key, value) 
+		if inst[key] ~= value then 
+			inst[key] = value 
+		end 
+	end
 
 	local function parseLabel(label)
 		label = tostring(label)
@@ -48,21 +52,32 @@ do
 		}, parent)
 	end
 
+	local function padding(parent, horizontal, vertical)
+		local x = UDim.new(0, horizontal)
+		local y = UDim.new(0, vertical or horizontal)
+
+		return new("UIPadding", {
+			PaddingLeft = x,
+			PaddingRight = x,
+			PaddingTop = y,
+			PaddingBottom = y,
+		}, parent)
+	end
+
+	local function stroke(parent, color, thickness)
+		return new("UIStroke", {
+			Color = color,
+			Thickness = thickness or 1,
+		}, parent)
+	end
+
 	local function isPress(input)
 		return input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch
 	end
 
-	local function isRightPress(input) return input.UserInputType == Enum.UserInputType.MouseButton2 end
-
-	local function clamp(value, minimum, maximum)
-		if value < minimum then
-			return minimum
-		elseif value > maximum then
-			return maximum
-		end
-
-		return value
+	local function isRightPress(input) 
+		return input.UserInputType == Enum.UserInputType.MouseButton2 
 	end
 
 	local function inside(minimum, size, point)
@@ -70,20 +85,22 @@ do
 			and point.Y >= minimum.Y and point.Y <= minimum.Y + size.Y
 	end
 
-	local function toVector2(position) return Vector2.new(position.X, position.Y) end
+	local function toVector2(position) 
+		return Vector2.new(position.X, position.Y) 
+	end
 
 	local function textSize(text, fontSize, font, wrapWidth)
-		text = tostring(text)
-		return TextService:GetTextSize(text, fontSize, font, Vector2.new(wrapWidth or 100000, 100000))
+		return TextService:GetTextSize(tostring(text), fontSize, font, Vector2.new(wrapWidth or 100000, 100000))
 	end
 
 	Utility.new = new
 	Utility.set = set
 	Utility.parseLabel = parseLabel
 	Utility.list = list
+	Utility.padding = padding
+	Utility.stroke = stroke
 	Utility.isPress = isPress
 	Utility.isRightPress = isRightPress
-	Utility.clamp = clamp
 	Utility.inside = inside
 	Utility.toVector2 = toVector2
 	Utility.textSize = textSize
@@ -190,7 +207,6 @@ end
 do
 	local Mixin = {}
 
-
 	function Mixin:_hasFlag(flags, bit) return math.floor(flags / bit) % 2 == 1 end
 
 	function Mixin:_foldFlags(base, value, named)
@@ -200,17 +216,17 @@ do
 			flags = value
 		elseif type(value) == "table" then
 			for name, bit in named do
-				if value[name] == true and not self:_hasFlag(flags, bit) then flags += bit end
+				if value[name] == true and not self:_hasFlag(flags, bit) then
+					flags += bit
+				end
 			end
 		end
 
 		return flags
 	end
 
-
 	function Mixin:_pushContext(ctx)
 		ctx.savedItem = self._lastItem
-
 		local parent = self._context
 
 		if parent and parent.popup and ctx.popup == nil then ctx.popup = parent.popup end
@@ -225,7 +241,8 @@ do
 
 	function Mixin:_pushRegion(options)
 		local node = options.node
-		local ctx = {
+
+		return self:_pushContext({
 			kind = options.kind,
 			id = options.id,
 			window = options.window,
@@ -237,15 +254,10 @@ do
 			order = options.order or 0,
 			row = options.row,
 			sameLine = options.sameLine == true,
-			rows = options.rows or {},
 			fallbackWidth = options.fallbackWidth,
-		}
-
-		for key, value in options do
-			ctx[key] = value
-		end
-
-		return self:_pushContext(ctx)
+			flags = options.flags,
+			popup = options.popup,
+		})
 	end
 
 	function Mixin:_popContext(kind)
@@ -275,15 +287,19 @@ do
 		return if ctx then ctx.window else nil
 	end
 
+	function Mixin:PushID(value) 
+		table.insert(self._ids, tostring(value)) 
+	end
 
-	function Mixin:PushID(value) table.insert(self._ids, tostring(value)) end
-
-	function Mixin:PopID() assert(table.remove(self._ids), "PopID without PushID") end
+	function Mixin:PopID() 
+		assert(table.remove(self._ids), "PopID without PushID") 
+	end
 
 	function Mixin:_cacheKey(...)
+		local count = select("#", ...)
 		local parts = {}
 
-		for i = 1, select("#", ...) do
+		for i = 1, count do
 			parts[i] = tostring(select(i, ...))
 		end
 
@@ -304,7 +320,9 @@ do
 		return if count > 1 then self:_cacheKey(id, count) else id
 	end
 
-	function Mixin:_popupId(key) return self:_cacheKey(self:_scope(), "popup", key) end
+	function Mixin:_popupId(key) 
+		return self:_cacheKey(self:_scope(), "popup", key)
+	end
 
 	function Mixin:_node(id, build)
 		local node = self._nodes[id]
@@ -333,9 +351,7 @@ do
 		for id, node in self._nodes do
 			if node.frame ~= self._frame then
 				if self._drag and self._drag.id == id then self._drag = nil end
-
 				if self._activeId == id then self._activeId = nil end
-
 				if node.root and node.root.Parent then node.root:Destroy() end
 
 				self._nodes[id] = nil
@@ -348,37 +364,42 @@ end
 
 do
 	local Utility = __mods.Utility
-	local measureText = Utility.textSize
 
 	local Mixin = {}
 
+	local function resolveKey(names, key)
+		return names[key] or key
+	end
 
-	function Mixin:_color(key)
-		key = self.Col[key] or key
-
-		for i = #self._colorStack, 1, -1 do
-			local entry = self._colorStack[i]
-
+	local function stackValue(stack, key)
+		for i = #stack, 1, -1 do
+			local entry = stack[i]
 			if entry.key == key then return entry.value end
 		end
+
+		return nil
+	end
+
+	function Mixin:_color(key)
+		key = resolveKey(self.Col, key)
+
+		local value = stackValue(self._colorStack, key)
+		if value ~= nil then return value end
 
 		return self.Theme[key] or self.Theme.Text
 	end
 
 	function Mixin:_style(key)
-		key = self.StyleVar[key] or key
+		key = resolveKey(self.StyleVar, key)
 
-		for i = #self._varStack, 1, -1 do
-			local entry = self._varStack[i]
-
-			if entry.key == key then return entry.value end
-		end
+		local value = stackValue(self._varStack, key)
+		if value ~= nil then return value end
 
 		return self.Theme[key]
 	end
 
 	function Mixin:PushStyleColor(key, color)
-		table.insert(self._colorStack, { key = self.Col[key] or key, value = color })
+		table.insert(self._colorStack, { key = resolveKey(self.Col, key), value = color })
 	end
 
 	function Mixin:PopStyleColor(count)
@@ -390,7 +411,7 @@ do
 	end
 
 	function Mixin:PushStyleVar(key, value)
-		table.insert(self._varStack, { key = self.StyleVar[key] or key, value = value })
+		table.insert(self._varStack, { key = resolveKey(self.StyleVar, key), value = value })
 	end
 
 	function Mixin:PopStyleVar(count)
@@ -407,7 +428,6 @@ do
 	end
 
 	function Mixin:PopFont() self:PopStyleVar(2) end
-
 	function Mixin:SetNextItemWidth(width) self._nextItemWidth = width end
 
 	function Mixin:_defaultItemWidth()
@@ -422,14 +442,15 @@ do
 			end
 		end
 
-		if width and width > 0 then return math.max(1, math.floor(width * 0.65)) end
+		if width and width > 0 then
+			return math.max(1, math.floor(width * 0.65))
+		end
 
 		return self:_style("ItemWidth")
 	end
 
 	function Mixin:_consumeItemWidth()
 		local width = self._nextItemWidth
-
 		if width == nil then width = self._itemWidths[#self._itemWidths] end
 
 		self._nextItemWidth = nil
@@ -437,10 +458,7 @@ do
 	end
 
 	function Mixin:CalcTextSize(text, wrapWidth)
-		local size = self:_style("TextSize")
-		local font = self:_style("Font")
-
-		return measureText(text, size, font, wrapWidth)
+		return Utility.textSize(text, self:_style("TextSize"), self:_style("Font"), wrapWidth)
 	end
 
 	local textHeightCache = {}
@@ -452,12 +470,14 @@ do
 		local height = textHeightCache[key]
 
 		if not height then
-			height = math.max(size, math.ceil(measureText("Ag", size, font, nil).Y))
+			height = math.max(size, math.ceil(Utility.textSize("Ag", size, font, nil).Y))
 			textHeightCache[key] = height
 		end
 
 		return height
 	end
+
+	function Mixin:GetTextLineHeight() return self:_textHeight() end
 
 	function Mixin:PushTextWrapPos(x) table.insert(self._wrapWidths, x) end
 
@@ -465,7 +485,6 @@ do
 
 	function Mixin:_wrapWidth()
 		if #self._wrapWidths > 0 then return self._wrapWidths[#self._wrapWidths] end
-
 		return 0
 	end
 
@@ -475,51 +494,53 @@ end
 do
 	local Utility = __mods.Utility
 	local new, set, list = Utility.new, Utility.set, Utility.list
-	local inside, isPress = Utility.inside, Utility.isPress
+	local inside, isPress, toVector2 = Utility.inside, Utility.isPress, Utility.toVector2
 
 	local Mixin = {}
 
+	local TEXT_CLASSES = {
+		TextLabel = true,
+		TextButton = true,
+		TextBox = true,
+	}
 
 	function Mixin:_place(id, build)
 		local ctx = assert(self._context, "widgets must be between Begin and End")
 		local row = ctx.row
+		local spacingX = self:_style("SpacingX")
 
 		if not (ctx.sameLine and row) then
 			ctx.order += 1
 
-			local spacing = self:_style("SpacingX")
 			local autoWidth = ctx.autoWidth == true
 
 			row = self:_node(self:_cacheKey(id, "row"), function()
 				local frame = new("Frame", {
 					BackgroundTransparency = 1,
-					Size = if autoWidth then UDim2.fromOffset(0, 0) else UDim2.fromOffset(self:_contentWidth(), 0),
+					Size = UDim2.fromOffset(0, 0),
 					AutomaticSize = if autoWidth then Enum.AutomaticSize.XY else Enum.AutomaticSize.Y,
 				})
 
-				list(frame, Enum.FillDirection.Horizontal, spacing)
-
+				list(frame, Enum.FillDirection.Horizontal, spacingX)
 				local padding = new("UIPadding", {}, frame)
+
 				return { root = frame, padding = padding, count = 0, cursor = 0 }
 			end)
 
 			set(row.root, "LayoutOrder", ctx.order)
 			set(row.root, "Parent", ctx.body)
 
-			if not autoWidth and row.root ~= ctx.body then set(row.root, "Size", UDim2.fromOffset(self:_contentWidth(), 0)) end
-
-			if row.allowIndent ~= false then
-				set(row.padding, "PaddingLeft", UDim.new(0, (ctx.indent or 0) * self:_style("Indent")))
+			if not autoWidth then
+				set(row.root, "Size", UDim2.fromOffset(self:_contentWidth(), 0))
 			end
+
+			set(row.padding, "PaddingLeft", UDim.new(0, (ctx.indent or 0) * self:_style("Indent")))
 
 			row.count = 0
 			row.cursor = 0
-
 			row.aligned = ctx.alignText == true
 			ctx.alignText = false
 			ctx.row = row
-
-			table.insert(ctx.rows, row)
 		end
 
 		local sameLineOffset = ctx.sameLineOffset
@@ -527,7 +548,7 @@ do
 		ctx.sameLineOffset = nil
 
 		if sameLineOffset then
-			local gap = math.max(0, sameLineOffset - (row.cursor or 0) - self:_style("SpacingX"))
+			local gap = math.max(0, sameLineOffset - (row.cursor or 0) - spacingX)
 
 			if gap > 0.5 then
 				local spacer = self:_node(self:_cacheKey(id, "spacer"), function()
@@ -539,7 +560,6 @@ do
 					}
 				end)
 
-				spacer.frame = self._frame
 				row.count += 1
 
 				set(spacer.root, "LayoutOrder", row.count)
@@ -552,9 +572,7 @@ do
 
 		row.count += 1
 
-		local node = self:_node(id, function()
-			return build(id)
-		end)
+		local node = self:_node(id, build)
 
 		set(node.root, "LayoutOrder", row.count)
 		set(node.root, "Parent", row.root)
@@ -562,22 +580,20 @@ do
 		node.pressCtx = ctx
 		node.width = self:_consumeItemWidth()
 
-		local className = node.root.ClassName
-
-		if className == "TextLabel" or className == "TextButton" or className == "TextBox" then
+		if TEXT_CLASSES[node.root.ClassName] then
 			set(node.root, "Font", self:_style("Font"))
 			set(node.root, "TextSize", self:_style("TextSize"))
 		end
 
 		if not node._inputHooked then
 			local root = node.inputRoot or node.root
-			local inputClass = root.ClassName
+			local className = root.ClassName
 
-			if inputClass == "TextButton" or inputClass == "ImageButton" or root.Active then
+			if className == "TextButton" or className == "ImageButton" or root.Active then
 				node._inputHooked = true
 
 				root.InputBegan:Connect(function(input)
-					if isPress(input) and self:_pressIsOurs(ctx, Utility.toVector2(input.Position)) then
+					if isPress(input) and self:_pressIsOurs(ctx, toVector2(input.Position)) then
 						node.pressed = true
 						self._activeId = id
 					end
@@ -593,18 +609,14 @@ do
 			end
 		end
 
-		local rootMin, rootSize = node.root.AbsolutePosition, node.root.AbsoluteSize
-		node.rawHovered = rootSize.X > 0 and rootSize.Y > 0 and inside(rootMin, rootSize, self._mouse.pos)
 		node.hovered = self:_isItemHovered(node, id)
 
 		if not self._mouse.down then node.pressed = false end
 
-		node.frame = self._frame
-
 		if node.style then self:_applyNodeStyle(node) end
 
 		local size = node.root.AbsoluteSize
-		row.cursor = (row.cursor or 0) + size.X + self:_style("SpacingX")
+		row.cursor = (row.cursor or 0) + size.X + spacingX
 
 		self._lastItem = {
 			id = id,
@@ -614,25 +626,25 @@ do
 			context = ctx,
 		}
 
-		if node.hovered then self._hoveredId = id end
 		return node
 	end
 
-	function Mixin:_isItemHovered(node, id)
-		local mouse = self._mouse.pos
-		local root = node.root
-		local minimum, size = root.AbsolutePosition, root.AbsoluteSize
-
+	function Mixin:_nodeContains(node, point)
+		local minimum, size = node.root.AbsolutePosition, node.root.AbsoluteSize
 		local hoverWidth = node.hoverWidth
 
 		if hoverWidth and hoverWidth > size.X then
 			size = Vector2.new(hoverWidth, size.Y)
 		end
 
-		if size.X <= 0 or size.Y <= 0 or not inside(minimum, size, mouse) then return false end
+		return size.X > 0 and size.Y > 0 and inside(minimum, size, point)
+	end
+
+	function Mixin:_isItemHovered(node, id)
+		local mouse = self._mouse.pos
+		if not self:_nodeContains(node, mouse) then return false end
 
 		local activeId = self._activeId
-
 		if activeId and id and activeId ~= id then return false end
 
 		local ctx = self._context
@@ -657,17 +669,19 @@ do
 
 		if body then
 			local bmin, bsize = body.AbsolutePosition, body.AbsoluteSize
-
 			if bsize.X > 0 and not inside(bmin, bsize, mouse) then return false end
 		end
 
 		if ctx.window then
 			local top = self:_windowAt(mouse)
-
 			if top and top ~= ctx.window then return false end
 		end
 
 		return true
+	end
+
+	function Mixin:IsItemHovered()
+		return self._lastItem ~= nil and self._lastItem.hovered == true
 	end
 
 	function Mixin:_pressIsOurs(ctx, position)
@@ -687,7 +701,6 @@ do
 		end
 
 		if ctx.window then return self:_windowAt(position) == ctx.window end
-
 		return true
 	end
 
@@ -701,12 +714,21 @@ do
 				local minimum, size = node.root.AbsolutePosition, node.root.AbsoluteSize
 
 				if size.X > 0 and inside(minimum, size, position) then
-					if not bestOrder or state.order > bestOrder then best, bestOrder = state, state.order end
+					if not bestOrder or state.order > bestOrder then
+						best, bestOrder = state, state.order
+					end
 				end
 			end
 		end
 
 		return best
+	end
+
+	function Mixin:_screenSize()
+		local size = self.Gui.AbsoluteSize
+		if size.X <= 0 or size.Y <= 0 then return Vector2.new(1920, 1080) end
+
+		return size
 	end
 
 	function Mixin:SameLine(offset)
@@ -719,18 +741,21 @@ do
 	function Mixin:Spacing() self:Dummy(0, self:_style("Spacing")) end
 
 	function Mixin:Dummy(width, height)
+		width = width or 0
+		height = height or 0
+
 		local id = self:_id("dummy", "")
 
 		local node = self:_place(id, function()
 			return {
 				root = new("Frame", {
 					BackgroundTransparency = 1,
-					Size = UDim2.fromOffset(width or 0, height or 0),
+					Size = UDim2.fromOffset(width, height),
 				}),
 			}
 		end)
 
-		set(node.root, "Size", UDim2.fromOffset(width or 0, height or 0))
+		set(node.root, "Size", UDim2.fromOffset(width, height))
 	end
 
 	function Mixin:Indent(amount)
@@ -755,11 +780,9 @@ do
 
 	function Mixin:GetContentRegionAvail()
 		local ctx = self._context
-
 		if not ctx or not ctx.body then return Vector2.zero end
 
 		local indent = (ctx.indent or 0) * self:_style("Indent")
-
 		return Vector2.new(math.max(1, self:_contentWidth() - indent), ctx.body.AbsoluteSize.Y)
 	end
 
@@ -778,7 +801,7 @@ do
 
 		if body.ClassName == "ScrollingFrame" and body.AbsoluteWindowSize.X > 0 then
 			local scrollbar = body.AbsoluteSize.X - body.AbsoluteWindowSize.X
-			if scrollbar > 0.5 then width = width - scrollbar end
+			if scrollbar > 0.5 then width -= scrollbar end
 		end
 
 		if width <= 0 then width = ctx.fallbackWidth end
@@ -807,60 +830,15 @@ end
 
 do
 	local Utility = __mods.Utility
-	local toVector2 = Utility.toVector2
+	local new, set, list = Utility.new, Utility.set, Utility.list
+	local padding = Utility.padding
 
 	local Mixin = {}
 
-
-	function Mixin:IsItemHovered()
-		return self._lastItem ~= nil and self._lastItem.hovered == true
-	end
-
-	function Mixin:GetWindowSize()
-		local state = self:_windowState()
-		return if state then state.size else Vector2.zero
-	end
-
-	function Mixin:GetTextLineHeight() return self:_textHeight() end
-
-
-	local function setNextWindow(self, field, value)
-		local nextWindow = self._nextWindow or {}
-		nextWindow[field] = value
-		self._nextWindow = nextWindow
-	end
-
-	function Mixin:SetNextWindowPos(position) setNextWindow(self, "position", position) end
-
-	function Mixin:SetNextWindowPosCenter(size)
-		local nextWindow = self._nextWindow or {}
-		nextWindow.center = true
-		nextWindow.centerSize = size
-		self._nextWindow = nextWindow
-	end
-
-	function Mixin:SetNextWindowSize(size) setNextWindow(self, "size", size) end
-
-	function Mixin:SetNextWindowFocus() setNextWindow(self, "focus", true) end
-
-
-	function Mixin:_beginDrag(id, input, move, onEnd)
-		self._drag = { id = id, input = input, move = move, onEnd = onEnd }
-		self._activeId = id
-
-		move(toVector2(input.Position))
-	end
-
-	__mods.Queries = Mixin
-end
-
-do
-	local Utility = __mods.Utility
-	local new = Utility.new
-	local set = Utility.set
-	local list = Utility.list
-
-	local Mixin = {}
+	local BUTTON_CLASSES = {
+		TextButton = true,
+		ImageButton = true,
+	}
 
 	function Mixin:_label(class, props, parent)
 		local base = {
@@ -874,9 +852,7 @@ do
 			Text = "",
 		}
 
-		if class == "TextButton" or class == "ImageButton" then
-			base.AutoButtonColor = false
-		end
+		if BUTTON_CLASSES[class] then base.AutoButtonColor = false end
 
 		for key, value in props do
 			base[key] = value
@@ -892,11 +868,7 @@ do
 		props.AutoButtonColor = false
 
 		local button = self:_label("TextButton", props, parent)
-
-		new("UIPadding", {
-			PaddingLeft = UDim.new(0, self:_style("FramePadding")),
-			PaddingRight = UDim.new(0, self:_style("FramePadding")),
-		}, button)
+		padding(button, self:_style("FramePadding"), 0)
 
 		return button
 	end
@@ -956,6 +928,7 @@ do
 
 		if type(asset) == "string" then
 			local id = string.match(asset, "^/image/(%d+)$") or string.match(asset, "^(%d+)$")
+
 			if id then
 				asset = tonumber(id)
 			elseif string.sub(asset, 1, 1) ~= "/" then
@@ -963,8 +936,7 @@ do
 			end
 		end
 
-		local valid = (type(asset) == "number" and asset > 0)
-			or (type(asset) == "string" and #asset > 1)
+		local valid = (type(asset) == "number" and asset > 0) or (type(asset) == "string" and #asset > 1)
 		local shown = image ~= nil and valid
 
 		if shown then shown = pcall(set, image, "Image", asset) end
@@ -1023,31 +995,62 @@ do
 		return clicked
 	end
 
-	function Mixin:_frameColor(active, hovered)
-		if active then
-			return self:_color("FrameActive")
-		elseif hovered then
-			return self:_color("FrameHovered")
-		end
-
-		return self:_color("Frame")
-	end
-
 	__mods.Blocks = Mixin
 end
 
 do
 	local Utility = __mods.Utility
-
-	local new = Utility.new
-	local set = Utility.set
-	local list = Utility.list
+	local new, set, list = Utility.new, Utility.set, Utility.list
+	local padding = Utility.padding
 	local parseLabel = Utility.parseLabel
 	local isPress = Utility.isPress
 	local inside = Utility.inside
+	local toVector2 = Utility.toVector2
 
 	local Mixin = {}
 
+	local MIN_WINDOW_SIZE = Vector2.new(180, 80)
+
+	local CASCADE_START = 40
+	local CASCADE_STEP = 28
+
+	local TITLE_TEXT_GAP = 4
+	local CLOSE_BUTTON_GAP = 8
+
+	local GRIP_SIZE = 12
+	local GRIP_TRANSPARENCY = 0.8
+
+	local COLLAPSED_GLYPH = ">"
+	local EXPANDED_GLYPH = "v"
+	local CLOSE_GLYPH = "x"
+
+	local function queuedWindow(self)
+		self._nextWindow = self._nextWindow or {}
+		return self._nextWindow
+	end
+
+	function Mixin:SetNextWindowPos(position) 
+		queuedWindow(self).position = position 
+	end
+
+	function Mixin:SetNextWindowPosCenter(size)
+		local queued = queuedWindow(self)
+		queued.center = true
+		queued.centerSize = size
+	end
+
+	function Mixin:SetNextWindowSize(size) 
+		queuedWindow(self).size = size 
+	end
+
+	function Mixin:SetNextWindowFocus() 
+		queuedWindow(self).focus = true 
+	end
+
+	function Mixin:GetWindowSize()
+		local window = self:_windowState()
+		return if window then window.size else Vector2.zero
+	end
 
 	function Mixin:Begin(title, options)
 		options = options or {}
@@ -1059,11 +1062,11 @@ do
 		local state = self._state[id]
 		local isNew = state == nil
 
-		if not state then
+		if isNew then
 			self._windows += 1
 			self._topOrder += 1
 
-			local offset = 40 + (self._windows - 1) * 28
+			local offset = CASCADE_START + (self._windows - 1) * CASCADE_STEP
 
 			state = {
 				id = id,
@@ -1085,36 +1088,30 @@ do
 		local flags = self:_foldFlags(tonumber(options.Flags) or 0, options, WINDOW)
 		state.flags = flags
 
-		local nextWindow = self._nextWindow
-		self._nextWindow = nil
-		local centerNext = nextWindow ~= nil and nextWindow.center == true
-		local centerSize = nextWindow and nextWindow.centerSize
-
-		if nextWindow then
-			if nextWindow.position then state.position = nextWindow.position end
-
-			if nextWindow.size then state.size = nextWindow.size end
-
-			if nextWindow.collapsed ~= nil then state.collapsed = nextWindow.collapsed end
-
-			if nextWindow.focus then
-				self._focusWindowId = id
-				self._topOrder += 1
-				state.order = self._topOrder
-			end
-		end
-
 		local function focus()
 			self._focusWindowId = id
 			self._topOrder += 1
 			state.order = self._topOrder
 		end
 
+		local nextWindow = self._nextWindow
+		self._nextWindow = nil
+
+		local centerNext = nextWindow ~= nil and nextWindow.center == true
+		local centerSize = nextWindow and nextWindow.centerSize
+
+		if nextWindow then
+			if nextWindow.position then state.position = nextWindow.position end
+			if nextWindow.size then state.size = nextWindow.size end
+			if nextWindow.collapsed ~= nil then state.collapsed = nextWindow.collapsed end
+			if nextWindow.focus then focus() end
+		end
+
 		local node = self:_node(id, function()
 			local node = {}
 
 			node.root = new("Frame", {
-				BackgroundColor3 = theme.Window,
+				BackgroundColor3 = self:_color("Window"),
 				BorderSizePixel = 0,
 				Active = true,
 				ClipsDescendants = true,
@@ -1122,13 +1119,13 @@ do
 			}, self.Gui)
 
 			node.stroke = new("UIStroke", {
-				Color = theme.Border,
+				Color = self:_color("Border"),
 				Thickness = theme.WindowBorder,
 				Enabled = theme.WindowBorder > 0,
 			}, node.root)
 
 			node.titleBar = new("Frame", {
-				BackgroundColor3 = theme.TitleBar,
+				BackgroundColor3 = self:_color("TitleBar"),
 				BorderSizePixel = 0,
 				Active = true,
 				Size = UDim2.new(1, 0, 0, theme.RowHeight),
@@ -1142,8 +1139,8 @@ do
 			node.title = self:_label("TextLabel", {
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextTruncate = Enum.TextTruncate.AtEnd,
-				Position = UDim2.fromOffset(theme.RowHeight + 4, 0),
-				Size = UDim2.new(1, -(theme.RowHeight * 2 + 12), 0, theme.RowHeight),
+				Position = UDim2.fromOffset(theme.RowHeight + TITLE_TEXT_GAP, 0),
+				Size = UDim2.new(1, -(theme.RowHeight * 2 + TITLE_TEXT_GAP + CLOSE_BUTTON_GAP), 0, theme.RowHeight),
 			}, node.titleBar)
 
 			node.close, node.closeIcon = self:_square(node.titleBar, {
@@ -1158,70 +1155,65 @@ do
 			}, node.root)
 
 			list(node.body, Enum.FillDirection.Vertical, theme.Spacing)
-			local pad = UDim.new(0, theme.Padding)
-
-			new("UIPadding", {
-				PaddingLeft = pad,
-				PaddingRight = pad,
-				PaddingTop = pad,
-				PaddingBottom = pad,
-			}, node.body)
+			padding(node.body, theme.Padding)
 
 			node.grip = new("TextButton", {
 				Text = "",
 				AutoButtonColor = false,
 				BorderSizePixel = 0,
 				BackgroundColor3 = self:_color("ResizeGrip"),
-				BackgroundTransparency = 0.8,
+				BackgroundTransparency = GRIP_TRANSPARENCY,
 				AnchorPoint = Vector2.new(1, 1),
 				Position = UDim2.fromScale(1, 1),
-				Size = UDim2.fromOffset(12, 12),
+				Size = UDim2.fromOffset(GRIP_SIZE, GRIP_SIZE),
 				ZIndex = 2,
 			}, node.root)
 
 			node.gripIcon = self:_icon(node.grip, { Size = UDim2.fromScale(1, 1), ZIndex = 3 })
-
-			local function ownsPress(position) return not self:_hasOpenPopups() and self:_windowAt(position) == state end
+			local pressCtx = { window = state }
 
 			node.titleBar.InputBegan:Connect(function(input)
 				if not isPress(input) or self:_hasFlag(state.flags, WINDOW.NoMove) then return end
 
-				local position = Utility.toVector2(input.Position)
-				if not ownsPress(position) then return end
+				local position = toVector2(input.Position)
+				if not self:_pressIsOurs(pressCtx, position) then return end
 
-				if (node.close.Visible
-						and Utility.inside(node.close.AbsolutePosition, node.close.AbsoluteSize, position))
-					or (node.collapse.Visible
-						and Utility.inside(node.collapse.AbsolutePosition, node.collapse.AbsoluteSize, position)) then
-					return
-				end
+				local overClose = node.close.Visible
+					and inside(node.close.AbsolutePosition, node.close.AbsoluteSize, position)
+				local overCollapse = node.collapse.Visible
+					and inside(node.collapse.AbsolutePosition, node.collapse.AbsoluteSize, position)
+
+				if overClose or overCollapse then return end
 
 				focus()
-				local from, position0 = Utility.toVector2(input.Position), state.position
+
+				local from = toVector2(input.Position)
+				local position0 = state.position
 
 				self:_beginDrag(id, input, function(now)
-					state.position = position0 + Vector2.new(now.X - from.X, now.Y - from.Y)
+					state.position = position0 + (now - from)
 				end)
 			end)
 
 			node.root.InputBegan:Connect(function(input)
-				if isPress(input) and ownsPress(Utility.toVector2(input.Position)) then focus() end
+				if isPress(input) and self:_pressIsOurs(pressCtx, toVector2(input.Position)) then focus() end
 			end)
 
 			node.grip.InputBegan:Connect(function(input)
 				if not isPress(input) or self:_hasFlag(state.flags, WINDOW.NoResize) then return end
 
-				local from = Utility.toVector2(input.Position)
-				if not ownsPress(from) then return end
+				local from = toVector2(input.Position)
+				if not self:_pressIsOurs(pressCtx, from) then return end
 
 				focus()
 
 				local size0 = state.size
 
 				self:_beginDrag(id, input, function(now)
+					local delta = now - from
 					state.size = Vector2.new(
-						math.max(180, size0.X + now.X - from.X),
-						math.max(80, size0.Y + now.Y - from.Y)
+						math.max(MIN_WINDOW_SIZE.X, size0.X + delta.X),
+						math.max(MIN_WINDOW_SIZE.Y, size0.Y + delta.Y)
 					)
 				end)
 			end)
@@ -1248,17 +1240,13 @@ do
 			local size = centerSize
 
 			if not size and not isNew then
-				local actual = state.node and state.node.root and state.node.root.AbsoluteSize
-
-				if actual and actual.X > 0 and actual.Y > 0 then size = actual end
+				local actual = node.root.AbsoluteSize
+				if actual.X > 0 and actual.Y > 0 then size = actual end
 			end
 
 			if not size then size = Vector2.new(width, height) end
 
-			local screen = self.Gui.AbsoluteSize
-
-			if screen.X <= 0 or screen.Y <= 0 then screen = Vector2.new(1920, 1080) end
-
+			local screen = self:_screenSize()
 			state.position = Vector2.new(
 				math.max(0, (screen.X - size.X) / 2),
 				math.max(0, (screen.Y - size.Y) / 2)
@@ -1285,13 +1273,13 @@ do
 
 		local arrowShown = self:_setIcon(node.collapseIcon, if state.collapsed then "ArrowClosed" else "ArrowOpen")
 
-		set(node.collapse, "Text", if arrowShown then "" elseif state.collapsed then ">" else "v")
+		set(node.collapse, "Text", if arrowShown then "" elseif state.collapsed then COLLAPSED_GLYPH else EXPANDED_GLYPH)
 		set(node.collapse, "TextColor3", self:_textColor())
 		set(node.title, "Text", visible)
 		set(node.title, "TextColor3", self:_textColor())
 
-		local titleLeft = if hasCollapse then theme.RowHeight + 4 else theme.Padding
-		local titleRight = if hasClose then theme.RowHeight + 8 else theme.Padding
+		local titleLeft = if hasCollapse then theme.RowHeight + TITLE_TEXT_GAP else theme.Padding
+		local titleRight = if hasClose then theme.RowHeight + CLOSE_BUTTON_GAP else theme.Padding
 
 		set(node.title, "Position", UDim2.fromOffset(titleLeft, 0))
 		set(node.title, "Size", UDim2.new(1, -(titleLeft + titleRight), 0, theme.RowHeight))
@@ -1299,7 +1287,7 @@ do
 
 		local closeShown = self:_setIcon(node.closeIcon, "Close")
 
-		set(node.close, "Text", if closeShown then "" else "x")
+		set(node.close, "Text", if closeShown then "" else CLOSE_GLYPH)
 		set(node.close, "TextColor3", self:_textColor())
 
 		local mouse = self._mouse.pos
@@ -1322,7 +1310,7 @@ do
 
 		local gripShown = self:_setIcon(node.gripIcon, "ResizeGrip")
 		set(node.grip, "BackgroundColor3", self:_color("ResizeGrip"))
-		set(node.grip, "BackgroundTransparency", if gripShown then 1 else 0.8)
+		set(node.grip, "BackgroundTransparency", if gripShown then 1 else GRIP_TRANSPARENCY)
 
 		self:_pushRegion({
 			kind = "window",
@@ -1334,6 +1322,7 @@ do
 			flags = flags,
 			fallbackWidth = width,
 		})
+
 		local closed = state.closeRequested == true
 		state.closeRequested = false
 
@@ -1349,15 +1338,14 @@ end
 
 do
 	local Utility = __mods.Utility
-	local new = Utility.new
-	local set = Utility.set
+	local new, set = Utility.new, Utility.set
 	local parseLabel = Utility.parseLabel
 
 	local Mixin = {}
 
-
 	function Mixin:Text(text, color)
 		text = tostring(text)
+
 		local id = self:_id("text", "")
 		local node = self:_place(id, function()
 			return {
@@ -1388,7 +1376,9 @@ do
 		set(node.root, "Size", UDim2.fromOffset(0, height))
 	end
 
-	function Mixin:TextDisabled(text) self:Text(text, self:_color("TextDisabled")) end
+	function Mixin:TextDisabled(text) 
+		self:Text(text, self:_color("TextDisabled"))
+	end
 
 	function Mixin:TextWrapped(text)
 		text = tostring(text)
@@ -1431,7 +1421,6 @@ do
 				root = new("Frame", {
 					BackgroundColor3 = self:_color("Border"),
 					BorderSizePixel = 0,
-					Size = UDim2.new(1, 0, 0, 1),
 				}),
 			}
 		end)
@@ -1440,29 +1429,26 @@ do
 		set(node.root, "Size", UDim2.new(1, 0, 0, 1))
 	end
 
-
-	local function resolveSize(value)
-		if value == nil then return nil end
-
-		if typeof(value) == "Vector2" then return value end
-		if type(value) == "table" then return value.Size end
-
-		return nil
-	end
-
 	function Mixin:Button(label, size)
 		local visible, key = parseLabel(label)
 		local id = self:_id("button", key)
 
-		local explicit = resolveSize(size)
-		local options = type(size) == "table" and size or {}
+		local explicit = nil
+		if typeof(size) == "Vector2" then
+			explicit = size
+		elseif type(size) == "table" then
+			explicit = size.Size
+		end
+
+		local options = if type(size) == "table" then size else {}
+		local rowHeight = self:_style("RowHeight")
 
 		local node = self:_place(id, function()
 			local node = {
 				root = self:_button({
 					TextXAlignment = Enum.TextXAlignment.Center,
 					AutomaticSize = if explicit then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
-					Size = if explicit then UDim2.fromOffset(explicit.X, explicit.Y) else UDim2.fromOffset(0, self:_style("RowHeight")),
+					Size = if explicit then UDim2.fromOffset(explicit.X, explicit.Y) else UDim2.fromOffset(0, rowHeight),
 				}),
 			}
 
@@ -1470,7 +1456,7 @@ do
 				node.clicked = true
 			end)
 
-			self:_styleButton(node, "Button", "ButtonHovered", "ButtonActive")
+			self:_styleButton(node)
 
 			if options.Color then
 				node.style.baseColor = options.Color
@@ -1490,10 +1476,8 @@ do
 		end
 
 		set(node.root, "Text", visible)
-
 		return self:_takeClicked(node)
 	end
-
 
 	function Mixin:Image(name, size)
 		size = size or Vector2.new(64, 64)
@@ -1507,7 +1491,6 @@ do
 		self:_setIcon(node.image, name)
 	end
 
-
 	function Mixin:ProgressBar(fraction, overlay, size)
 		if typeof(overlay) == "Vector2" then
 			size = overlay
@@ -1515,7 +1498,7 @@ do
 		end
 
 		size = size or Vector2.new(self:_contentWidth(), self:_style("RowHeight"))
-		fraction = Utility.clamp(fraction or 0, 0, 1)
+		fraction = math.clamp(fraction or 0, 0, 1)
 
 		local node = self:_place(self:_id("progress", ""), function()
 			local node = {}
@@ -1557,13 +1540,19 @@ end
 
 do
 	local Utility = __mods.Utility
-	local new = Utility.new
-	local set = Utility.set
+	local new, set = Utility.new, Utility.set
+	local stroke = Utility.stroke
 	local parseLabel = Utility.parseLabel
 	local isPress = Utility.isPress
-	local clamp = Utility.clamp
+	local toVector2 = Utility.toVector2
 
 	local Mixin = {}
+
+	local WHITE = Color3.new(1, 1, 1)
+	local BLACK = Color3.new(0, 0, 0)
+
+	local PICKER_GAP = 4
+	local HUE_MARKER_THICKNESS = 3
 
 	local function hex(color)
 		return string.format("#%02X%02X%02X",
@@ -1622,132 +1611,6 @@ do
 		return v, p, q
 	end
 
-
-	function Mixin:ColorButton(label, color, size)
-		size = size or Vector2.new(self:_style("RowHeight"), self:_style("RowHeight"))
-
-		local visible, key = parseLabel(label)
-		local id = self:_id("colorbutton", key)
-
-		local node = self:_place(id, function()
-			local node = {}
-
-			node.root = new("TextButton", {
-				Text = "",
-				AutoButtonColor = false,
-				BorderSizePixel = 0,
-				BackgroundColor3 = color,
-				Size = UDim2.fromOffset(size.X, size.Y),
-			})
-
-			new("UIStroke", { Color = self:_color("Border") }, node.root)
-
-			node.root.Activated:Connect(function()
-				node.clicked = true
-			end)
-
-			return node
-		end)
-
-		set(node.root, "Size", UDim2.fromOffset(size.X, size.Y))
-		set(node.root, "BackgroundColor3", color)
-
-		if node.hovered and visible ~= "" then
-			self:SetTooltip(visible .. "  " .. hex(color))
-		end
-
-		return self:_takeClicked(node)
-	end
-
-
-	function Mixin:ColorEdit3(label, color)
-		local visible, key = parseLabel(label)
-		local id = self:_id("coloredit", key)
-
-		local node = self:_place(id, function()
-			local node = {}
-			node.root, node.label = self:_field()
-
-			node.control = self:_row(2)
-			node.control.LayoutOrder = 1
-			node.control.Parent = node.root
-
-			node.swatch = self:_button({
-				Text = "",
-				AutomaticSize = Enum.AutomaticSize.None,
-				Size = UDim2.fromOffset(self:_style("RowHeight"), self:_style("RowHeight")),
-				LayoutOrder = 1,
-			}, node.control)
-
-			new("UIStroke", { Color = self:_color("Border") }, node.swatch)
-
-			node.swatch.Activated:Connect(function()
-				node.pickerClicked = true
-			end)
-
-			node.value = self:_label("TextLabel", {
-				AutomaticSize = Enum.AutomaticSize.None,
-				Size = UDim2.fromOffset(64, self:_style("RowHeight")),
-				LayoutOrder = 2,
-				TextXAlignment = Enum.TextXAlignment.Left,
-			}, node.control)
-
-			return node
-		end)
-
-		local changed = false
-		local pickerLabel = "##colorpicker:" .. id
-
-		if node.pickerClicked then
-			node.pickerClicked = false
-
-			if self:IsPopupOpen(pickerLabel) then
-				self:_closePopup(self:_popupId(pickerLabel))
-			else
-				self:OpenPopup(pickerLabel)
-			end
-		end
-
-		if self:BeginPopup(pickerLabel) then
-			local pickedColor, pickerChanged = self:_colorPicker(
-				"##picker",
-				color,
-				{ Size = Vector2.new(210, 140) }
-			)
-
-			if pickerChanged then
-				color = pickedColor
-				changed = true
-			end
-
-			self:EndPopup()
-		end
-
-		set(node.swatch, "BackgroundColor3", color)
-		set(node.value, "Text", hex(color))
-		set(node.value, "TextColor3", self:_textColor())
-		self:_setLabel(node.label, visible)
-
-		return color, changed
-	end
-
-
-	local HUE_GRADIENT = {
-		Rotation = 90,
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
-			ColorSequenceKeypoint.new(1 / 6, Color3.fromRGB(255, 255, 0)),
-			ColorSequenceKeypoint.new(2 / 6, Color3.fromRGB(0, 255, 0)),
-			ColorSequenceKeypoint.new(3 / 6, Color3.fromRGB(0, 255, 255)),
-			ColorSequenceKeypoint.new(4 / 6, Color3.fromRGB(0, 0, 255)),
-			ColorSequenceKeypoint.new(5 / 6, Color3.fromRGB(255, 0, 255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
-		}),
-	}
-
-	local TRANSPARENT_TO_OPAQUE = NumberSequence.new(0, 1)
-	local OPAQUE_TO_TRANSPARENT = NumberSequence.new(1, 0)
-
 	local function pickerLayer(parent, color, gradient)
 		local frame = new("Frame", {
 			BackgroundColor3 = color,
@@ -1771,55 +1634,133 @@ do
 		}, parent)
 	end
 
-	local function pickerMarker(parent)
-		local marker = new("Frame", {
-			BackgroundColor3 = Color3.new(1, 1, 1),
-			BorderSizePixel = 0,
-			Size = UDim2.new(1, 0, 0, 3),
-			ZIndex = 4,
-		}, parent)
-
-		new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 1 }, marker)
-		return marker
-	end
-
-	local function pickerBar(self, parent, x, width, height, color)
-		local bar = new("Frame", {
-			BackgroundColor3 = color,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(x, 0),
-			Size = UDim2.fromOffset(width, height),
-		}, parent)
-
-		new("UIStroke", { Color = self:_color("Border") }, bar)
-		return bar
-	end
-
-	function Mixin:_hookPickerDrag(node, hit, dragId, onMove)
+	local function hookPickerDrag(self, node, hit, dragId, onMove)
 		hit.InputBegan:Connect(function(input)
 			if not isPress(input) then return end
-			if not self:_pressIsOurs(node.pressCtx, Utility.toVector2(input.Position)) then return end
+			if not self:_pressIsOurs(node.pressCtx, toVector2(input.Position)) then return end
 
-			self:_beginDrag(dragId, input, function(position)
-				onMove(position)
-			end)
+			self:_beginDrag(dragId, input, onMove)
 		end)
 	end
 
-	function Mixin:_colorPicker(label, color, options)
+	function Mixin:ColorButton(label, color, size)
+		size = size or Vector2.new(self:_style("RowHeight"), self:_style("RowHeight"))
+
+		local visible, key = parseLabel(label)
+		local id = self:_id("colorbutton", key)
+
+		local node = self:_place(id, function()
+			local node = {}
+
+			node.root = new("TextButton", {
+				Text = "",
+				AutoButtonColor = false,
+				BorderSizePixel = 0,
+				BackgroundColor3 = color,
+				Size = UDim2.fromOffset(size.X, size.Y),
+			})
+
+			stroke(node.root, self:_color("Border"))
+
+			node.root.Activated:Connect(function()
+				node.clicked = true
+			end)
+
+			return node
+		end)
+
+		set(node.root, "Size", UDim2.fromOffset(size.X, size.Y))
+		set(node.root, "BackgroundColor3", color)
+
+		if node.hovered and visible ~= "" then
+			self:SetTooltip(visible .. "  " .. hex(color))
+		end
+
+		return self:_takeClicked(node)
+	end
+
+	function Mixin:ColorEdit3(label, color)
+		local visible, key = parseLabel(label)
+		local id = self:_id("coloredit", key)
+		local rowHeight = self:_style("RowHeight")
+
+		local node = self:_place(id, function()
+			local node = {}
+			node.root, node.label = self:_field()
+
+			node.control = self:_row(2)
+			node.control.LayoutOrder = 1
+			node.control.Parent = node.root
+
+			node.swatch = self:_button({
+				Text = "",
+				AutomaticSize = Enum.AutomaticSize.None,
+				Size = UDim2.fromOffset(rowHeight, rowHeight),
+				LayoutOrder = 1,
+			}, node.control)
+
+			stroke(node.swatch, self:_color("Border"))
+
+			node.swatch.Activated:Connect(function()
+				node.pickerClicked = true
+			end)
+
+			node.value = self:_label("TextLabel", {
+				AutomaticSize = Enum.AutomaticSize.None,
+				Size = UDim2.fromOffset(64, rowHeight),
+				LayoutOrder = 2,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			}, node.control)
+
+			return node
+		end)
+
+		local changed = false
+		local pickerLabel = "##colorpicker:" .. id
+
+		if node.pickerClicked then
+			node.pickerClicked = false
+
+			if self:IsPopupOpen(pickerLabel) then
+				self:_closePopup(self:_popupId(pickerLabel))
+			else
+				self:OpenPopup(pickerLabel)
+			end
+		end
+
+		if self:BeginPopup(pickerLabel) then
+			local pickedColor, pickerChanged = self:ColorPicker3("##picker", color)
+
+			if pickerChanged then
+				color = pickedColor
+				changed = true
+			end
+
+			self:EndPopup()
+		end
+
+		set(node.swatch, "BackgroundColor3", color)
+		set(node.value, "Text", hex(color))
+		set(node.value, "TextColor3", self:_textColor())
+
+		self:_setLabel(node.label, visible)
+
+		return color, changed
+	end
+
+	function Mixin:ColorPicker3(label, color, options)
 		options = options or {}
+
 		local visible, key = parseLabel(label)
 		local id = self:_id("colorpicker", key)
 		local size = options.Size or Vector2.new(210, 140)
 		local barWidth = options.BarWidth or 14
-		local gap = 4
 
-		local svWidth = math.max(40, math.floor(size.X - (barWidth + gap)))
+		local svWidth = math.max(40, math.floor(size.X - (barWidth + PICKER_GAP)))
 		local height = math.floor(size.Y)
-		local hueX = svWidth + gap
-
+		local hueX = svWidth + PICKER_GAP
 		local previewSize = height
-		local previewX = hueX + barWidth + gap
+		local previewX = hueX + barWidth + PICKER_GAP
 		local controlWidth = previewX + previewSize
 
 		local node = self:_place(id, function()
@@ -1833,17 +1774,19 @@ do
 			}, node.root)
 
 			node.sv = new("Frame", {
-				BackgroundColor3 = Color3.new(1, 1, 1),
+				BackgroundColor3 = WHITE,
 				BorderSizePixel = 0,
 				Size = UDim2.fromOffset(svWidth, height),
 			}, node.control)
 
-			new("UIStroke", { Color = self:_color("Border") }, node.sv)
+			stroke(node.sv, self:_color("Border"))
+
 			node.svBase = pickerLayer(node.sv, Color3.new(1, 0, 0))
-			node.svWhite = pickerLayer(node.sv, Color3.new(1, 1, 1), { Transparency = TRANSPARENT_TO_OPAQUE })
-			node.svBlack = pickerLayer(node.sv, Color3.new(0, 0, 0), { Rotation = 90, Transparency = OPAQUE_TO_TRANSPARENT })
+			node.svWhite = pickerLayer(node.sv, WHITE, { Transparency = NumberSequence.new(0, 1) })
+			node.svBlack = pickerLayer(node.sv, BLACK, { Rotation = 90, Transparency = NumberSequence.new(1, 0) })
+
 			node.svMarker = new("Frame", {
-				BackgroundColor3 = Color3.new(1, 1, 1),
+				BackgroundColor3 = WHITE,
 				BorderSizePixel = 0,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Size = UDim2.fromOffset(9, 9),
@@ -1851,25 +1794,51 @@ do
 			}, node.sv)
 
 			new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, node.svMarker)
-			new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 1 }, node.svMarker)
+			stroke(node.svMarker, BLACK, 1)
 			node.svHit = pickerHit(node.sv)
 
-			self:_hookPickerDrag(node, node.svHit, self:_cacheKey(id, "sv"), function(position)
+			hookPickerDrag(self, node, node.svHit, self:_cacheKey(id, "sv"), function(position)
 				local width = math.max(1, node.sv.AbsoluteSize.X)
 				local barHeight = math.max(1, node.sv.AbsoluteSize.Y)
-				node.pendingS = clamp((position.X - node.sv.AbsolutePosition.X) / width, 0, 1)
-				node.pendingV = 1 - clamp((position.Y - node.sv.AbsolutePosition.Y) / barHeight, 0, 1)
+				node.pendingS = math.clamp((position.X - node.sv.AbsolutePosition.X) / width, 0, 1)
+				node.pendingV = 1 - math.clamp((position.Y - node.sv.AbsolutePosition.Y) / barHeight, 0, 1)
 			end)
 
-			node.hue = pickerBar(self, node.control, hueX, barWidth, height, Color3.new(1, 1, 1))
+			node.hue = new("Frame", {
+				BackgroundColor3 = WHITE,
+				BorderSizePixel = 0,
+				Position = UDim2.fromOffset(hueX, 0),
+				Size = UDim2.fromOffset(barWidth, height),
+			}, node.control)
 
-			new("UIGradient", HUE_GRADIENT, node.hue)
-			node.hueMarker = pickerMarker(node.hue)
+			stroke(node.hue, self:_color("Border"))
+
+			new("UIGradient", {
+				Rotation = 90,
+				Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+					ColorSequenceKeypoint.new(1 / 6, Color3.fromRGB(255, 255, 0)),
+					ColorSequenceKeypoint.new(2 / 6, Color3.fromRGB(0, 255, 0)),
+					ColorSequenceKeypoint.new(3 / 6, Color3.fromRGB(0, 255, 255)),
+					ColorSequenceKeypoint.new(4 / 6, Color3.fromRGB(0, 0, 255)),
+					ColorSequenceKeypoint.new(5 / 6, Color3.fromRGB(255, 0, 255)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
+				}),
+			}, node.hue)
+
+			node.hueMarker = new("Frame", {
+				BackgroundColor3 = WHITE,
+				BorderSizePixel = 0,
+				Size = UDim2.new(1, 0, 0, HUE_MARKER_THICKNESS),
+				ZIndex = 4,
+			}, node.hue)
+
+			stroke(node.hueMarker, BLACK, 1)
 			node.hueHit = pickerHit(node.hue)
 
-			self:_hookPickerDrag(node, node.hueHit, self:_cacheKey(id, "h"), function(position)
+			hookPickerDrag(self, node, node.hueHit, self:_cacheKey(id, "h"), function(position)
 				local barHeight = math.max(1, node.hue.AbsoluteSize.Y)
-				node.pendingH = clamp((position.Y - node.hue.AbsolutePosition.Y) / barHeight, 0, 1)
+				node.pendingH = math.clamp((position.Y - node.hue.AbsolutePosition.Y) / barHeight, 0, 1)
 			end)
 
 			node.previewBase = new("Frame", {
@@ -1885,7 +1854,7 @@ do
 				Size = UDim2.fromScale(1, 1),
 			}, node.previewBase)
 
-			new("UIStroke", { Color = self:_color("Border") }, node.preview)
+			stroke(node.preview, self:_color("Border"))
 
 			return node
 		end)
@@ -1912,7 +1881,7 @@ do
 
 		set(node.svBase, "BackgroundColor3", Color3.new(hsvToRgb(h, 1, 1)))
 		set(node.svMarker, "Position", UDim2.fromScale(sat, 1 - v))
-		set(node.hueMarker, "Position", UDim2.fromOffset(0, math.floor((height - 3) * h)))
+		set(node.hueMarker, "Position", UDim2.fromOffset(0, math.floor((height - HUE_MARKER_THICKNESS) * h)))
 		set(node.preview, "BackgroundColor3", color)
 
 		self:_setLabel(node.label, visible)
@@ -1920,22 +1889,18 @@ do
 		return color, changed
 	end
 
-	function Mixin:ColorPicker3(label, color, options)
-		return self:_colorPicker(label, color, options)
-	end
-
 	__mods.ColorPicker = Mixin
 end
 
 do
 	local Utility = __mods.Utility
-	local new = Utility.new
 	local set = Utility.set
+	local padding = Utility.padding
 	local parseLabel = Utility.parseLabel
 
 	local Mixin = {}
 
-	function Mixin:_inputText(label, text, hint)
+	function Mixin:InputText(label, text, hint)
 		local visible, key = parseLabel(label)
 		local id = self:_id("input_text", key)
 		local height = self:_style("RowHeight")
@@ -1952,23 +1917,18 @@ do
 				ClipsDescendants = true,
 				Size = UDim2.fromOffset(self:_style("ItemWidth"), height),
 				MultiLine = false,
+				TextEditable = true,
 				TextWrapped = false,
 				LayoutOrder = 1,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextYAlignment = Enum.TextYAlignment.Center,
 			}, node.root)
 
-			new("UIPadding", {
-				PaddingLeft = UDim.new(0, self:_style("FramePadding")),
-				PaddingRight = UDim.new(0, self:_style("FramePadding")),
-				PaddingTop = UDim.new(0, 0),
-				PaddingBottom = UDim.new(0, 0),
-			}, box)
+			padding(box, self:_style("FramePadding"), 0)
 
 			box.FocusLost:Connect(function(enter)
 				node.pending = box.Text
 				node.entered = enter
-				node.focused = false
 
 				if self._focusedTextBox == box then
 					self._focusedTextBox = nil
@@ -1976,7 +1936,6 @@ do
 			end)
 
 			box.Focused:Connect(function()
-				node.focused = true
 				self._focusedTextBox = box
 			end)
 
@@ -1989,7 +1948,6 @@ do
 		end)
 
 		local changed = false
-		node.text = text
 
 		if node.pending ~= nil then
 			local candidate = node.pending
@@ -2006,19 +1964,18 @@ do
 
 		if not node.box:IsFocused() then set(node.box, "Text", text) end
 
-		set(node.box, "TextEditable", true)
-		set(node.box, "MultiLine", false)
 		set(node.box, "PlaceholderText", tostring(hint or ""))
 		set(node.box, "Size", UDim2.fromOffset(node.width, height))
-		set(node.box, "BackgroundColor3", self:_frameColor(node.box:IsFocused(), node.hovered))
+
+		local focused = node.box:IsFocused()
+		local background = self:_color(if focused then "FrameActive" elseif node.hovered then "FrameHovered" else "Frame")
+
+		set(node.box, "BackgroundColor3", background)
 		set(node.box, "TextColor3", self:_textColor())
+
 		self:_setLabel(node.label, visible)
 
 		return text, changed, entered
-	end
-
-	function Mixin:InputText(label, text, hint)
-		return self:_inputText(label, text, hint)
 	end
 
 	function Mixin:IsTextInputFocused()
@@ -2042,12 +1999,20 @@ end
 
 do
 	local Utility = __mods.Utility
-	local new = Utility.new
-	local set = Utility.set
+	local new, set = Utility.new, Utility.set
 	local parseLabel = Utility.parseLabel
 
 	local Mixin = {}
 
+	local ARROW_SIZE = 16
+	local ARROW_UP = "^"
+	local ARROW_DOWN = "v"
+
+	local TREE_PREFIX = {
+		icon = "     ",
+		open = "v  ",
+		closed = ">  ",
+	}
 
 	function Mixin:Selectable(label, selected, options)
 		options = options or {}
@@ -2056,6 +2021,7 @@ do
 		local id = self:_id("selectable", key)
 		local spanWidth = options.Width
 		local fullWidth = not spanWidth
+		local rowHeight = self:_style("RowHeight")
 
 		local node = self:_place(id, function()
 			local node = {}
@@ -2063,14 +2029,13 @@ do
 			node.root = self:_button({
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextTruncate = Enum.TextTruncate.AtEnd,
-				AutomaticSize = if fullWidth or spanWidth then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
+				AutomaticSize = Enum.AutomaticSize.None,
 				Size = if fullWidth
-					then UDim2.new(1, 0, 0, self:_style("RowHeight"))
-					else UDim2.fromOffset(spanWidth or 0, self:_style("RowHeight")),
+					then UDim2.new(1, 0, 0, rowHeight)
+					else UDim2.fromOffset(spanWidth, rowHeight),
 			})
 
 			node.hoverWidth = options.HoverWidth
-
 			node.clicked = false
 
 			node.root.Activated:Connect(function()
@@ -2085,38 +2050,27 @@ do
 
 		node.hoverWidth = options.HoverWidth
 
-		if fullWidth then
-			set(node.root, "AutomaticSize", Enum.AutomaticSize.None)
-			set(node.root, "Size", UDim2.new(1, 0, 0, self:_style("RowHeight")))
-		elseif spanWidth then
-			set(node.root, "AutomaticSize", Enum.AutomaticSize.None)
-			set(node.root, "Size", UDim2.fromOffset(spanWidth, self:_style("RowHeight")))
-		else
-			set(node.root, "AutomaticSize", Enum.AutomaticSize.X)
-			set(node.root, "Size", UDim2.fromOffset(0, self:_style("RowHeight")))
-		end
-
+		set(node.root, "Size", if fullWidth
+			then UDim2.new(1, 0, 0, self:_style("RowHeight"))
+			else UDim2.fromOffset(spanWidth, self:_style("RowHeight")))
 		set(node.root, "Text", visible)
-		set(node.root, "BackgroundTransparency", if selected or node.hovered or node.pressed then 0 else 1)
 
-		if selected then
-			set(node.root, "BackgroundColor3", self:_color("HeaderActive"))
-		elseif node.pressed then
+		local active = selected or node.pressed
+		set(node.root, "BackgroundTransparency", if active or node.hovered then 0 else 1)
+
+		if active then
 			set(node.root, "BackgroundColor3", self:_color("HeaderActive"))
 		elseif node.hovered then
 			set(node.root, "BackgroundColor3", self:_color("HeaderHovered"))
 		end
 
 		set(node.root, "TextColor3", self:_textColor())
-
 		return self:_takeClicked(node)
 	end
-
 
 	local function comboHeader(self, parent)
 		local rowHeight = self:_style("RowHeight")
 		local framePadding = self:_style("FramePadding")
-		local arrowSize = rowHeight
 
 		local header = self:_label("TextButton", {
 			Text = "",
@@ -2134,14 +2088,14 @@ do
 			BorderSizePixel = 0,
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.new(1, 0, 0, 0),
-			Size = UDim2.fromOffset(arrowSize, rowHeight),
+			Size = UDim2.fromOffset(rowHeight, rowHeight),
 			ZIndex = 1,
 		}, header)
 
 		local preview = self:_label("TextLabel", {
 			AutomaticSize = Enum.AutomaticSize.None,
 			Position = UDim2.fromOffset(framePadding, 0),
-			Size = UDim2.new(1, -(arrowSize + framePadding), 1, 0),
+			Size = UDim2.new(1, -(rowHeight + framePadding), 1, 0),
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextYAlignment = Enum.TextYAlignment.Center,
 			TextTruncate = Enum.TextTruncate.AtEnd,
@@ -2149,21 +2103,22 @@ do
 			ZIndex = 1,
 		}, header)
 
-		local arrowPosition = UDim2.new(1, -arrowSize / 2, 0.5, 0)
+		local arrowPosition = UDim2.new(1, -rowHeight / 2, 0.5, 0)
+
 		local arrowLabel = self:_label("TextLabel", {
 			AutomaticSize = Enum.AutomaticSize.None,
-			Size = UDim2.fromOffset(16, 16),
+			Size = UDim2.fromOffset(ARROW_SIZE, ARROW_SIZE),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = arrowPosition,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Center,
 			BackgroundTransparency = 1,
 			ZIndex = 2,
-			Text = "v",
+			Text = ARROW_DOWN,
 		}, header)
 
 		local arrowImage = self:_icon(header, {
-			Size = UDim2.fromOffset(16, 16),
+			Size = UDim2.fromOffset(ARROW_SIZE, ARROW_SIZE),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = arrowPosition,
 			ZIndex = 2,
@@ -2172,12 +2127,16 @@ do
 		return header, preview, arrowLabel, arrowImage, arrowSquare
 	end
 
-	local function comboField(self, id, prefix)
+	function Mixin:Combo(label, index, items)
+		local visible, key = parseLabel(label)
+		local id = self:_id("combo", key)
+		local rowHeight = self:_style("RowHeight")
+
 		local node = self:_place(id, function()
 			local node = {}
 			node.root, node.label = self:_field()
-
 			node.header, node.preview, node.arrowText, node.arrowImage, node.arrowSquare = comboHeader(self, node.root)
+
 			node.header.Activated:Connect(function()
 				node.clicked = true
 			end)
@@ -2188,8 +2147,9 @@ do
 			return node
 		end)
 
-		set(node.header, "Size", UDim2.fromOffset(node.width, self:_style("RowHeight")))
-		local popupLabel = prefix .. id
+		set(node.header, "Size", UDim2.fromOffset(node.width, rowHeight))
+
+		local popupLabel = "##combo:" .. id
 
 		if self:_takeClicked(node) then
 			local popupId = self:_popupId(popupLabel)
@@ -2200,28 +2160,6 @@ do
 				self:OpenPopup(popupLabel, { MinWidth = node.width })
 			end
 		end
-
-		return node, popupLabel
-	end
-
-	local function paintCombo(self, node, open, previewText, visible)
-		set(node.arrowSquare, "BackgroundColor3", self:_color(
-			if open or node.hovered then "ButtonHovered" else "Button"))
-
-		local shown = self:_setIcon(node.arrowImage, if open then "ArrowOpen" else "ArrowClosed")
-		set(node.arrowText, "Visible", not shown)
-		set(node.arrowText, "Text", if open then "^" else "v")
-		set(node.arrowText, "TextColor3", self:_textColor())
-
-		self:_setLabel(node.preview, previewText)
-		self:_setLabel(node.label, visible)
-	end
-
-	function Mixin:Combo(label, index, items)
-		local visible, key = parseLabel(label)
-		local id = self:_id("combo", key)
-
-		local node, popupLabel = comboField(self, id, "##combo:")
 
 		local changed = false
 		local picked = nil
@@ -2245,12 +2183,27 @@ do
 			end
 		end
 
-		paintCombo(self, node, self:IsPopupOpen(popupLabel), tostring(items[index] or ""), visible)
+		local open = self:IsPopupOpen(popupLabel)
+
+		set(node.arrowSquare, "BackgroundColor3", self:_color(
+			if open or node.hovered then "ButtonHovered" else "Button"))
+
+		local arrowShown = self:_setIcon(node.arrowImage, if open then "ArrowOpen" else "ArrowClosed")
+		set(node.arrowText, "Visible", not arrowShown)
+		set(node.arrowText, "Text", if open then ARROW_UP else ARROW_DOWN)
+		set(node.arrowText, "TextColor3", self:_textColor())
+
+		self:_setLabel(node.preview, tostring(items[index] or ""))
+		self:_setLabel(node.label, visible)
+
 		return index, changed
 	end
 
+	function Mixin:CollapsingHeader(label, defaultOpen)
+		local ctx = assert(self._context, "widgets must be between Begin and End")
+		local visible, key = parseLabel(label)
+		local id = self:_id("header", key)
 
-	local function initTreeState(self, id, defaultOpen)
 		local state = self:_stateFor(id, { open = false, initialized = false })
 
 		if state.initialized ~= true then
@@ -2258,11 +2211,8 @@ do
 			state.initialized = true
 		end
 
-		self._context.sameLine = false
-		return state
-	end
+		ctx.sameLine = false
 
-	local function makeTreeHeader(self, id, state)
 		local node = self:_place(id, function()
 			local node = {
 				root = self:_button({
@@ -2272,7 +2222,11 @@ do
 				}),
 			}
 
-			node.icon = self:_icon(node.root, { Size = UDim2.fromOffset(16, 16), Position = UDim2.fromOffset(0, 3) })
+			node.icon = self:_icon(node.root, {
+				Size = UDim2.fromOffset(16, 16),
+				Position = UDim2.fromOffset(0, 3),
+			})
+
 			node.root.Activated:Connect(function()
 				state.open = not state.open
 			end)
@@ -2284,23 +2238,16 @@ do
 		end)
 
 		set(node.root, "Size", UDim2.new(1, 0, 0, self:_style("RowHeight")))
-		return node
-	end
 
-	local function treePrefix(self, node, open)
-		local shown = self:_setIcon(node.icon, if open then "ArrowOpen" else "ArrowClosed")
-		return if shown then "     " elseif open then "v  " else ">  "
-	end
-
-	function Mixin:CollapsingHeader(label, defaultOpen)
-		local visible, key = parseLabel(label)
-		local id = self:_id("header", key)
-
-		local state = initTreeState(self, id, defaultOpen)
-		local node = makeTreeHeader(self, id, state)
+		local iconShown = self:_setIcon(node.icon, if state.open then "ArrowOpen" else "ArrowClosed")
+		local prefix = if iconShown
+			then TREE_PREFIX.icon
+			elseif state.open
+				then TREE_PREFIX.open
+				else TREE_PREFIX.closed
 
 		set(node.root, "TextColor3", self:_textColor())
-		set(node.root, "Text", treePrefix(self, node, state.open) .. visible)
+		set(node.root, "Text", prefix .. visible)
 
 		return state.open
 	end
@@ -2310,11 +2257,13 @@ end
 
 do
 	local Utility = __mods.Utility
-	local new = Utility.new
-	local set = Utility.set
-	local list = Utility.list
+	local new, set, list = Utility.new, Utility.set, Utility.list
+	local padding = Utility.padding
+	local stroke = Utility.stroke
 
 	local Mixin = {}
+
+	local DEFAULT_CHILD_HEIGHT = 200
 
 	function Mixin:BeginChild(id, size, options)
 		local ctx = assert(self._context, "BeginChild outside a window")
@@ -2324,34 +2273,28 @@ do
 		local childId = self:_id("child", tostring(id))
 		ctx.sameLine = false
 
-		local height = size and size.Y or (options.Size and options.Size.Y) or 200
+		local height = size and size.Y or (options.Size and options.Size.Y) or DEFAULT_CHILD_HEIGHT
 		local width = size and size.X or (options.Size and options.Size.X)
 
 		if width ~= nil and width <= 0 then width = nil end
+		if height ~= nil and height <= 0 then height = DEFAULT_CHILD_HEIGHT end
 
-		if height ~= nil and height <= 0 then height = 200 end
-
-		local padding = options.Padding or theme.Padding
+		local paddingAmount = options.Padding or theme.Padding
 
 		local node = self:_place(childId, function()
 			local node = {}
+
 			node.root = self:_scroller({
 				BackgroundColor3 = self:_color("Child"),
 				BackgroundTransparency = options.BackgroundTransparency or 0,
 				Size = UDim2.fromOffset(width or self:_style("ItemWidth"), height),
 			})
 
-			if options.Border ~= false then node.stroke = new("UIStroke", { Color = self:_color("Border") }, node.root) end
+			if options.Border ~= false then
+				node.stroke = stroke(node.root, self:_color("Border"))
+			end
 
-			local pad = UDim.new(0, padding)
-
-			new("UIPadding", {
-				PaddingLeft = pad,
-				PaddingRight = pad,
-				PaddingTop = pad,
-				PaddingBottom = pad,
-			}, node.root)
-
+			padding(node.root, paddingAmount)
 			list(node.root, Enum.FillDirection.Vertical, theme.Spacing)
 			return node
 		end)
@@ -2373,18 +2316,21 @@ do
 			id = childId,
 			window = ctx.window,
 			node = node,
-			padding = padding,
+			padding = paddingAmount,
 			fallbackWidth = fallback,
 		})
 
 		return true
 	end
 
-	function Mixin:EndChild() self:_popContext("child") end
+	function Mixin:EndChild() 
+		self:_popContext("child") 
+	end
 
 	function Mixin:BeginGroup(id)
 		local ctx = assert(self._context, "BeginGroup outside a window")
 		local groupId = self:_id("group", tostring(id or ""))
+
 		local node = self:_place(groupId, function()
 			local root = new("Frame", {
 				BackgroundTransparency = 1,
@@ -2413,10 +2359,15 @@ end
 do
 	local Utility = __mods.Utility
 	local new, set, list = Utility.new, Utility.set, Utility.list
+	local padding = Utility.padding
+	local stroke = Utility.stroke
 	local inside = Utility.inside
 
 	local Mixin = {}
 
+	local CURSOR_OFFSET = Vector2.new(16, 16)
+	local POPUP_FALLBACK_WIDTH = 240
+	local TOOLTIP_ID = "\0tooltip"
 
 	function Mixin:_topPopup()
 		local best = nil
@@ -2471,15 +2422,9 @@ do
 	end
 
 	function Mixin:_updateOverlays()
-		local openCount = 0
-
 		for _, state in self._popupStates do
-			if state.open then
-				if not state.submitted then
-					state.open = false
-				else
-					openCount += 1
-				end
+			if state.open and not state.submitted then
+				state.open = false
 			end
 
 			if not state.open and state.node and state.node.root and state.node.root.Parent then
@@ -2487,20 +2432,14 @@ do
 			end
 		end
 
-		set(self._catcher, "Visible", openCount > 0)
-		set(self._catcher, "Active", false)
-		set(self._catcher, "BackgroundTransparency", 1)
-
 		if not self._tooltipShown then
-			local tooltip = self._nodes["\0tooltip"]
+			local tooltip = self._nodes[TOOLTIP_ID]
 			if tooltip and tooltip.root and tooltip.root.Parent then tooltip.root.Visible = false end
 		end
 	end
 
 	function Mixin:_clampToScreen(position, size)
-		local screen = self.Gui.AbsoluteSize
-
-		if screen.X <= 0 then screen = Vector2.new(1920, 1080) end
+		local screen = self:_screenSize()
 
 		return Vector2.new(
 			math.clamp(position.X, 2, math.max(2, screen.X - size.X - 4)),
@@ -2510,8 +2449,7 @@ do
 
 	function Mixin:_popupPosition(state, options)
 		local anchor = state.anchor
-
-		if not anchor then return self._mouse.pos + Vector2.new(16, 16) end
+		if not anchor then return self._mouse.pos + CURSOR_OFFSET end
 
 		local position
 
@@ -2529,6 +2467,7 @@ do
 
 	function Mixin:OpenPopup(label, options)
 		options = options or {}
+
 		local id = self:_popupId(tostring(label))
 		local state = self._popupStates[id]
 
@@ -2560,19 +2499,13 @@ do
 		return state
 	end
 
-	local function overlayFrame(self, props, padding)
+	local function overlayFrame(self, props, paddingAmount)
 		local root = new("Frame", props)
 
-		new("UIStroke", { Color = self:_color("Border") }, root)
-
-		new("UIPadding", {
-			PaddingLeft = UDim.new(0, padding),
-			PaddingRight = UDim.new(0, padding),
-			PaddingTop = UDim.new(0, padding),
-			PaddingBottom = UDim.new(0, padding),
-		}, root)
-
+		stroke(root, self:_color("Border"))
+		padding(root, paddingAmount)
 		list(root, Enum.FillDirection.Vertical, self:_style("Spacing"))
+
 		return root
 	end
 
@@ -2596,11 +2529,12 @@ do
 			return { root = root }
 		end)
 
-		node.frame = self._frame
 		set(node.root, "Parent", self.Gui)
 		node.root.Visible = true
 
-		if state.node and state.node.root and state.node.root.Parent then state.lastSize = state.node.root.AbsoluteSize end
+		if state.node and state.node.root and state.node.root.Parent then
+			state.lastSize = state.node.root.AbsoluteSize
+		end
 
 		state.position = self:_popupPosition(state, { MinWidth = state.minWidth })
 		set(node.root, "ZIndex", state.z)
@@ -2616,7 +2550,7 @@ do
 			padding = self:_style("PopupPadding"),
 			autoWidth = state.minWidth == nil,
 			popup = state,
-			fallbackWidth = state.minWidth or 240,
+			fallbackWidth = state.minWidth or POPUP_FALLBACK_WIDTH,
 		})
 
 		return true
@@ -2627,7 +2561,6 @@ do
 		local state = self._popupStates[id]
 
 		if not state or not state.open then return false end
-
 		return self:_submitPopup(state, options)
 	end
 
@@ -2659,28 +2592,24 @@ do
 
 		if self:IsPopupOpen(label) then return self:BeginPopup(label) end
 
+		local mouse = self._mouse
 		local item = self._lastItem
 
-		if self._mouse.rightClicked and item and item.node and item.node.root then
-			local clickPos = self._mouse.rightClickPos
-			local minimum, size = item.node.root.AbsolutePosition, item.node.root.AbsoluteSize
-			local hoverWidth = item.node.hoverWidth
+		if mouse.rightClicked and item and item.node and item.node.root
+			and self:_nodeContains(item.node, mouse.rightClickPos) then
+			local clickPos = mouse.rightClickPos
 
-			if hoverWidth and hoverWidth > size.X then size = Vector2.new(hoverWidth, size.Y) end
+			self:_closeAllPopups()
+			self:OpenPopup(label, { Anchor = { min = clickPos, max = clickPos } })
 
-			if inside(minimum, size, clickPos) then
-				self:_closeAllPopups()
-				self:OpenPopup(label, { Anchor = { min = clickPos, max = clickPos } })
-				return self:BeginPopup(label)
-			end
+			return self:BeginPopup(label)
 		end
 
 		return false
 	end
 
-
-	local function presentTooltip(self, id, visible)
-		local node = self:_node(id, function()
+	function Mixin:BeginTooltip()
+		local node = self:_node(TOOLTIP_ID, function()
 			local root = overlayFrame(self, {
 				BackgroundColor3 = self:_color("Popup"),
 				BorderSizePixel = 0,
@@ -2693,35 +2622,30 @@ do
 			return { root = root }
 		end)
 
-		node.frame = self._frame
 		set(node.root, "Parent", self.Gui)
-		set(node.root, "Visible", visible)
+		set(node.root, "Visible", true)
 
-		local position = self:_clampToScreen(
-			self._mouse.pos + Vector2.new(16, 16),
-			node.root.AbsoluteSize
-		)
+		local position = self:_clampToScreen(self._mouse.pos + CURSOR_OFFSET, node.root.AbsoluteSize)
 
 		set(node.root, "Position", UDim2.fromOffset(position.X, position.Y))
 		set(node.root, "ZIndex", 600000)
 
 		self:_pushRegion({
 			kind = "tooltip",
-			id = id,
+			id = TOOLTIP_ID,
 			window = self:_windowState(),
 			node = node,
 			padding = self:_style("TooltipPadding"),
 			autoWidth = true,
-			fallbackWidth = 240,
+			fallbackWidth = POPUP_FALLBACK_WIDTH,
 		})
-	end
 
-	function Mixin:BeginTooltip()
-		presentTooltip(self, "\0tooltip", true)
 		self._tooltipShown = true
 	end
 
-	function Mixin:EndTooltip() self:_popContext("tooltip") end
+	function Mixin:EndTooltip() 
+		self:_popContext("tooltip") 
+	end
 
 	function Mixin:SetTooltip(text)
 		self:BeginTooltip()
@@ -2729,7 +2653,11 @@ do
 		self:EndTooltip()
 	end
 
-	function Mixin:SetItemTooltip(text) if self:IsItemHovered() then self:SetTooltip(text) end end
+	function Mixin:SetItemTooltip(text) 
+		if self:IsItemHovered() then 
+			self:SetTooltip(text) 
+		end 
+	end
 
 	__mods.Popups = Mixin
 end
@@ -2749,24 +2677,16 @@ local Utility = load("Utility")
 local new, set = Utility.new, Utility.set
 local isPress, isRightPress, toVector2 = Utility.isPress, Utility.isRightPress, Utility.toVector2
 
-local function traceback(message)
-	local debugLib = debug
-
-	if debugLib and debugLib.traceback then return debugLib.traceback(message, 2) end
-
-	return tostring(message)
-end
-
 local VTGui = {}
 VTGui.__index = VTGui
 
+local DISPLAY_ORDER = 100
 
 local MIXINS = {
 	"Enums",
 	"Core",
 	"Style",
 	"Layout",
-	"Queries",
 	"Blocks",
 	"Window",
 	"Display",
@@ -2779,16 +2699,14 @@ local MIXINS = {
 
 for _, name in MIXINS do
 	for key, value in load(name) do
-		assert(VTGui[key] == nil,
-			"VTGui: duplicate method \"" .. tostring(key) .. "\" from mixin " .. name)
-
+		assert(VTGui[key] == nil, "VTGui: duplicate method \"" .. tostring(key) .. "\" from mixin " .. name)
 		VTGui[key] = value
 	end
 end
 
-
 function VTGui.new(options)
 	options = options or {}
+
 	local theme = load("Theme")
 	local assets = load("Assets")
 
@@ -2820,7 +2738,6 @@ function VTGui.new(options)
 		},
 
 		_activeId = nil,
-		_hoveredId = nil,
 		_lastItem = nil,
 		_focusWindowId = nil,
 
@@ -2840,20 +2757,8 @@ function VTGui.new(options)
 		Name = options.Name or "VTGui",
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 100,
+		DisplayOrder = DISPLAY_ORDER,
 	}, Players.LocalPlayer:WaitForChild("PlayerGui"))
-
-	self._catcher = new("TextButton", {
-		Name = "__VTGuiInputCatcher",
-		Text = "",
-		AutoButtonColor = false,
-		BackgroundColor3 = theme.ModalDim,
-		BorderSizePixel = 0,
-		Size = UDim2.fromScale(1, 1),
-		Active = true,
-		Visible = false,
-		ZIndex = 490000,
-	}, self.Gui)
 
 	self:_connectInput()
 	return self
@@ -2925,10 +2830,16 @@ function VTGui:_connectInput()
 			mouse.pos = position
 
 			local drag = self._drag
-
 			if drag then drag.move(position) end
 		end
 	end))
+end
+
+function VTGui:_beginDrag(id, input, move, onEnd)
+	self._drag = { id = id, input = input, move = move, onEnd = onEnd }
+	self._activeId = id
+
+	move(toVector2(input.Position))
 end
 
 function VTGui.Connect(self, draw)
@@ -2957,7 +2868,6 @@ function VTGui.Step(self, draw)
 	self._window = nil
 
 	self._lastItem = nil
-	self._hoveredId = nil
 	self._tooltipShown = false
 	self._nextItemWidth = nil
 	self._colorStack = {}
@@ -2966,13 +2876,15 @@ function VTGui.Step(self, draw)
 	self._wrapWidths = {}
 	self._mouse.pos = UserInputService:GetMouseLocation()
 
-	if not self._mouse.down and not self._mouse.rightDown then self._activeId = nil end
+	if not self._mouse.down and not self._mouse.rightDown then 
+		self._activeId = nil 
+	end
 
 	for _, state in self._popupStates do
 		state.submitted = false
 	end
 
-	local drew, err = xpcall(draw, traceback, self)
+	local drew, err = xpcall(draw, debug.traceback, self)
 
 	if not drew then
 		print("[VTGui] " .. tostring(err))
