@@ -98,7 +98,7 @@ function Keybinds.Start(gui)
 	started = true
 	guiContext = gui
 
-	UserInputService.InputBegan:Connect(function(input)
+	UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 		if input.UserInputType ~= Enum.UserInputType.Keyboard then
 			return
 		end
@@ -108,6 +108,8 @@ function Keybinds.Start(gui)
 		if keyCode == Enum.KeyCode.Unknown then
 			return
 		end
+
+		if gameProcessedEvent then return end
 
 		if capturing then
 			local callback = capturing
